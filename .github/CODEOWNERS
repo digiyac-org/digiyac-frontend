@@ -1,1 +1,6 @@
-* @digiyac-org/leads
+# Tech Lead owns the frontend workspace and enforces review on dependencies and CI.
+* @Ortinate
+
+/package.json @Ortinate
+/pnpm-lock.yaml @Ortinate
+/.github/ @Ortinate
