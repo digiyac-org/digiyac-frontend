@@ -119,7 +119,7 @@ function DisputesPage() {
       <div>
         <h1 className="text-xl font-bold text-slate-900">Escrow Disputes &amp; Cash-Debt Monitor</h1>
         <p className="text-sm text-slate-500">
-          Review pickup photo proof, 4-digit OTP logs, and execute 1-click Escrow Release or Buyer Refund.
+          Review pickup photo proof, 4-digit OTP logs, and execute 1-click Escrow Release or Sender Refund.
         </p>
       </div>
       <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">

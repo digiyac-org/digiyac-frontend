@@ -41,7 +41,6 @@ function StudentBookPage() {
   const [pickupLabel, setPickupLabel] = useState('Engineering Block B');
   const [dropoffLabel, setDropoffLabel] = useState('Moremi Hall Gate');
   const [dropoffPin, setDropoffPin] = useState<Coordinates>({ lat: 6.5194, lng: 3.3988 });
-  const [itemAmountMinor] = useState(500_000);
   const deliveryFeeMinor = 100_000;
 
   return (
@@ -49,8 +48,8 @@ function StudentBookPage() {
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
         <div className="mb-3 flex items-center justify-between">
           <div>
-            <h1 className="text-base font-semibold text-slate-900">Campus Delivery &amp; Escrow</h1>
-            <p className="text-xs text-slate-500">Tap the map to drop your exact hostel pin</p>
+            <h1 className="text-base font-semibold text-slate-900">Send a Package Across Campus</h1>
+            <p className="text-xs text-slate-500">Tap the map to drop the recipient&apos;s hostel or faculty pin</p>
           </div>
           <span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
             Campus #1
@@ -119,13 +118,10 @@ function StudentBookPage() {
 
         <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-sm">
           <span className="text-slate-600">
-            {paymentMode === 'ESCROW' ? 'Total Escrow (Item + Fee)' : 'Delivery Fee'}
+            {paymentMode === 'ESCROW' ? 'Delivery Fee (Escrow Protected)' : 'Delivery Fee (Pay on Delivery)'}
           </span>
           <span className="font-semibold text-slate-900 tabular-nums">
-            {formatMinorCurrency(
-              paymentMode === 'ESCROW' ? itemAmountMinor + deliveryFeeMinor : deliveryFeeMinor,
-              'NGN',
-            )}
+            {formatMinorCurrency(deliveryFeeMinor, 'NGN')}
           </span>
         </div>
 
@@ -145,11 +141,11 @@ function QuickCheckoutPage() {
   return (
     <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
       <div className="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-        WhatsApp Escrow Link • {code}
+        Shareable Drop-Off Link • {code}
       </div>
-      <h1 className="text-lg font-semibold text-slate-900">10-Second Campus Checkout</h1>
+      <h1 className="text-lg font-semibold text-slate-900">Confirm Recipient Drop-Off Pin</h1>
       <p className="text-sm text-slate-600">
-        Confirm your WhatsApp number and hostel pin to lock funds in Escrow until you hand over your 4-digit OTP.
+        Drop your exact hostel or faculty pin and get your 4-digit delivery OTP to receive your package safely.
       </p>
       <Link
         to="/"
@@ -253,7 +249,7 @@ function AppShell() {
             !isRunner ? 'text-slate-900' : 'text-slate-400'
           }`}
         >
-          Student / Book
+          Send Package
         </Link>
         <Link
           to="/runner"

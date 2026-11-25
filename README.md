@@ -1,6 +1,6 @@
 # DIGIYAC Frontend (`digiyac-frontend`)
 
-The client application workspace for **DIGIYAC** — providing mobile-first campus delivery booking, shareable escrow checkout links, real-time courier dispatch, and operations oversight across university campuses.
+The client application workspace for **DIGIYAC** — providing mobile-first campus package sending, shareable recipient drop-off pin links, real-time courier dispatch, and operations oversight across university campuses.
 
 ---
 
@@ -8,8 +8,8 @@ The client application workspace for **DIGIYAC** — providing mobile-first camp
 
 | Package / App | Port | Description |
 | :--- | :--- | :--- |
-| `apps/campus-pwa` | `3000` | Mobile-first Progressive Web App for students (buyers & sellers) and campus couriers — interactive MapLibre GL + OpenStreetMap pin selection, `/d/:code` 10-second checkout links, live courier tracking, and timed dispatch offers. |
-| `apps/super-admin` | `3001` | Operations & Finance Console — live campus radar, courier KYC verification queue, dynamic demand/weather surge toggles, and escrow dispute desk. |
+| `apps/campus-pwa` | `3000` | Mobile-first Progressive Web App for students (senders & recipients) and campus couriers — interactive MapLibre GL + OpenStreetMap pin selection, `/d/:code` 10-second recipient pin/checkout links, live courier tracking, and timed dispatch offers. |
+| `apps/super-admin` | `3001` | Operations & Finance Console — live campus radar, courier KYC verification queue, dynamic demand/weather surge toggles, and delivery dispute desk. |
 | `packages/shared` (`@digiyac/shared`) | — | Shared TypeScript API response envelopes, domain enums, integer minor-unit currency formatting (`formatMinorCurrency`), and HTTP client utilities. |
 
 ---
