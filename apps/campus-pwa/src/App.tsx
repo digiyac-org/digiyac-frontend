@@ -112,7 +112,7 @@ function StudentBookPage() {
           >
             <div className="text-xs font-semibold">Pay on Delivery</div>
             <div className={`mt-0.5 text-[11px] ${paymentMode === 'PAY_ON_DELIVERY' ? 'text-slate-300' : 'text-slate-500'}`}>
-              Bolt-style cash at gate
+              Cash or transfer at drop-off
             </div>
           </button>
         </div>
@@ -203,7 +203,7 @@ function RunnerHubPage() {
 
       <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-100/70 p-4">
         <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-          Bolt-Style Ping Preview (FE-03)
+          Live Dispatch Offer Preview (FE-03)
         </div>
         <div className="mt-2 flex items-center justify-between">
           <div>

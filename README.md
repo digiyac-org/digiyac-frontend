@@ -1,14 +1,60 @@
 # DIGIYAC Frontend (`digiyac-frontend`)
 
-`pnpm` workspace containing both trusted frontend applications and shared TypeScript contracts:
-- `apps/campus-pwa` — Mobile-first Student & Runner PWA (MapLibre GL JS + Tailwind v4, port `3000`)
-- `apps/super-admin` — Super Admin & Ops Control Console (Eagle-View Radar + KYC + Surge, port `3001`)
-- `packages/shared` — Shared types, `formatMinorCurrency`, and `fetchApi` (`@digiyac/shared`)
+The client application workspace for **DIGIYAC** — providing mobile-first campus delivery booking, shareable escrow checkout links, real-time courier dispatch, and operations oversight across university campuses.
 
-## Run Locally
+---
+
+## Workspace Structure
+
+| Package / App | Port | Description |
+| :--- | :--- | :--- |
+| `apps/campus-pwa` | `3000` | Mobile-first Progressive Web App for students (buyers & sellers) and campus couriers — interactive MapLibre GL + OpenStreetMap pin selection, `/d/:code` 10-second checkout links, live courier tracking, and timed dispatch offers. |
+| `apps/super-admin` | `3001` | Operations & Finance Console — live campus radar, courier KYC verification queue, dynamic demand/weather surge toggles, and escrow dispute desk. |
+| `packages/shared` (`@digiyac/shared`) | — | Shared TypeScript API response envelopes, domain enums, integer minor-unit currency formatting (`formatMinorCurrency`), and HTTP client utilities. |
+
+---
+
+## Technology Stack
+
+- **Framework & Language:** React 19, TypeScript 5.7+, React Router 7
+- **Build & Styling:** Vite 6, Tailwind CSS v4 (`@tailwindcss/vite`)
+- **Maps & Geospatial UI:** MapLibre GL JS + OpenStreetMap vector/raster tiles
+- **Workspace Manager:** `pnpm` (`pnpm@10.33.3`)
+
+---
+
+## Getting Started
+
+### Prerequisites
+- Node.js 22+ (or 24+ / 26+)
+- `pnpm` 10+
+
+### 1. Install Dependencies
 ```bash
 pnpm install
-pnpm dev:pwa     # http://localhost:3000
-pnpm dev:admin   # http://localhost:3001
 ```
-Both apps proxy `/api` and `/ws` to `digiyac-backend` (`http://localhost:8080`).
+
+### 2. Run Applications Locally
+```bash
+# Student & Courier PWA (http://localhost:3000)
+pnpm dev:pwa
+
+# Super Admin Operations Console (http://localhost:3001)
+pnpm dev:admin
+```
+
+Both Vite dev servers proxy `/api` and `/ws` requests to `digiyac-backend` at `http://localhost:8080`.
+
+### 3. Typecheck & Production Build
+```bash
+pnpm typecheck
+pnpm build
+```
+
+---
+
+## Engineering Conventions
+
+- **Strict Minor-Unit Formatting:** Never perform floating-point currency math in UI components; pass integer minor units (`amountMinor`) to `formatMinorCurrency()` from `@digiyac/shared`.
+- **Shared Contracts:** Keep all backend DTO types and status enums synchronized in `packages/shared/src/index.ts`.
+- **Workflow & CI:** Branch off `develop` (`feat/...` or `fix/...`). Every Pull Request to `main` or `develop` runs `pnpm install --frozen-lockfile`, `pnpm typecheck`, and `pnpm build` via GitHub Actions. See [CONTRIBUTING.md](CONTRIBUTING.md).
