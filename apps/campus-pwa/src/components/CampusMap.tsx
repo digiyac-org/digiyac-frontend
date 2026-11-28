@@ -30,20 +30,20 @@ const OSM_STYLE: maplibregl.StyleSpecification = {
   ],
 };
 
-function createPinElement(letter: 'A' | 'B', bg: string): HTMLDivElement {
+function createPinElement(letter: 'A' | 'B', bg: string, fg: string, borderColor: string): HTMLDivElement {
   const el = document.createElement('div');
   el.style.width = '28px';
   el.style.height = '28px';
   el.style.borderRadius = '9999px';
   el.style.backgroundColor = bg;
-  el.style.color = '#ffffff';
-  el.style.fontWeight = '700';
+  el.style.color = fg;
+  el.style.fontWeight = '800';
   el.style.fontSize = '12px';
   el.style.display = 'flex';
   el.style.alignItems = 'center';
   el.style.justifyContent = 'center';
-  el.style.border = '2px solid #ffffff';
-  el.style.boxShadow = '0 2px 6px rgba(15, 23, 42, 0.28)';
+  el.style.border = `2px solid ${borderColor}`;
+  el.style.boxShadow = '0 2px 6px rgba(0, 0, 0, 0.35)';
   el.textContent = letter;
   return el;
 }
@@ -89,7 +89,7 @@ export function CampusMap({
         type: 'line',
         source: 'route-line',
         paint: {
-          'line-color': '#3544b8',
+          'line-color': '#111111',
           'line-width': 3,
           'line-dasharray': [2, 2],
         },
@@ -122,7 +122,7 @@ export function CampusMap({
     pickupMarkerRef.current?.remove();
     if (pickupPin) {
       pickupMarkerRef.current = new maplibregl.Marker({
-        element: createPinElement('A', '#181c28'),
+        element: createPinElement('A', '#000000', '#ffffff', '#ffffff'),
       })
         .setLngLat([pickupPin.lng, pickupPin.lat])
         .addTo(map);
@@ -131,7 +131,7 @@ export function CampusMap({
     dropoffMarkerRef.current?.remove();
     if (dropoffPin) {
       dropoffMarkerRef.current = new maplibregl.Marker({
-        element: createPinElement('B', '#3544b8'),
+        element: createPinElement('B', '#ffffff', '#000000', '#000000'),
       })
         .setLngLat([dropoffPin.lng, dropoffPin.lat])
         .addTo(map);

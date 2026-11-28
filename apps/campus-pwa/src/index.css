@@ -2,25 +2,27 @@
 @import "maplibre-gl/dist/maplibre-gl.css";
 
 :root {
-  --font-display: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
-  --bg: oklch(1 0 0);
-  --surface: oklch(0.978 0.005 260);
-  --surface-2: oklch(0.946 0.008 260);
-  --surface-dark: oklch(0.135 0.018 260);
-  --border: oklch(0.90 0.008 260);
-  --ink: oklch(0.135 0.018 260);
-  --ink-muted: oklch(0.40 0.018 260);
-  --brand: oklch(0.47 0.195 262);
-  --brand-hover: oklch(0.41 0.195 262);
-  --brand-tint: oklch(0.94 0.038 262);
-  --ok: oklch(0.44 0.14 160);
-  --ok-tint: oklch(0.95 0.03 160);
-  --warn: oklch(0.52 0.15 68);
-  --warn-tint: oklch(0.96 0.035 75);
-  --danger: oklch(0.48 0.185 25);
-  --danger-tint: oklch(0.96 0.03 25);
+  --bg: oklch(0 0 0);
+  --surface: oklch(0.195 0 0);
+  --surface-2: oklch(0.255 0 0);
+  --input-light: oklch(0.96 0 0);
+  --border: oklch(0.27 0 0);
+  --ink: oklch(1 0 0);
+  --ink-muted: oklch(0.74 0 0);
+  --cta-bg: oklch(1 0 0);
+  --cta-ink: oklch(0 0 0);
+  --brand: oklch(1 0 0);
+  --brand-hover: oklch(0.89 0 0);
+  --brand-tint: oklch(0.24 0 0);
+  --ok: oklch(0.74 0.17 152);
+  --ok-tint: oklch(0.24 0.05 152);
+  --warn: oklch(0.78 0.15 75);
+  --warn-tint: oklch(0.25 0.05 75);
+  --danger: oklch(0.68 0.19 25);
+  --danger-tint: oklch(0.24 0.06 25);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -32,7 +34,8 @@ body {
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 16px;
-  line-height: 1.55;
+  line-height: 1.6;
+  letter-spacing: 0.01em;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
   overscroll-behavior: none;
@@ -119,6 +122,9 @@ a,
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .hover-cta:hover {
+    background-color: oklch(0.89 0 0);
+  }
   .hover-brand:hover {
     background-color: var(--brand-hover);
   }

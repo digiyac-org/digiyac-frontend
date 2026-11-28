@@ -227,7 +227,7 @@ function OrderInspectorPage() {
         <button
           type="submit"
           disabled={busy}
-          className="pressable hover-brand min-h-10 rounded-xl bg-[var(--brand)] px-4 py-2 text-xs font-semibold text-white"
+          className="pressable hover-cta min-h-10 rounded-full bg-white px-5 py-2 text-xs font-bold text-black"
         >
           {busy ? 'Searching...' : 'Inspect order'}
         </button>
@@ -272,7 +272,7 @@ function OrderInspectorPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleConfirmEscrow(order.id)}
-                className="pressable hover-brand rounded-xl bg-[var(--brand)] px-4 py-2 text-xs font-semibold text-white"
+                className="pressable hover-cta rounded-full bg-white px-4 py-2 text-xs font-bold text-black"
               >
                 Confirm escrow payment
               </button>
@@ -343,8 +343,8 @@ function CampusesPricingPage() {
         <button
           type="button"
           onClick={() => setSurgeActive((prev) => !prev)}
-          className={`pressable rounded-xl px-4 py-2 text-xs font-semibold text-white ${
-            surgeActive ? 'bg-[var(--warn)]' : 'bg-[var(--brand)]'
+          className={`pressable rounded-full px-4 py-2 text-xs font-bold ${
+            surgeActive ? 'bg-[var(--warn)] text-black' : 'bg-white text-black hover-cta'
           }`}
         >
           {surgeActive ? 'Rain Surge Active (1.40x)' : 'Enable 1.40x Rain Surge'}
@@ -432,11 +432,11 @@ function AdminLayout() {
       <div>
         <div className="mb-6 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--brand)] text-sm font-bold text-white">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-sm font-extrabold text-black">
               D
             </span>
             <div>
-              <div className="text-sm font-bold text-[var(--ink)]">DIGIYAC Admin</div>
+              <div className="font-display text-sm font-extrabold text-white">DIGIYAC Admin</div>
               <div className="text-[11px] text-[var(--ink-muted)]">
                 {apiUp === true ? 'Java Core Live' : apiUp === false ? 'Java Core Offline' : 'Connecting...'}
               </div>
@@ -458,8 +458,8 @@ function AdminLayout() {
               <Link
                 key={item.path}
                 to={item.path}
-                className={`pressable block rounded-xl px-3 py-2.5 text-xs font-semibold ${
-                  active ? 'bg-[var(--brand)] text-white' : 'text-[var(--ink-muted)] hover-surface'
+                className={`pressable block rounded-xl px-3 py-2.5 text-xs font-bold ${
+                  active ? 'bg-white text-black' : 'text-[var(--ink-muted)] hover-surface'
                 }`}
               >
                 {item.label}
@@ -503,7 +503,7 @@ function AdminLayout() {
             {authError && <div className="text-[11px] text-[var(--danger)]">{authError}</div>}
             <button
               type="submit"
-              className="pressable hover-brand w-full rounded-lg bg-[var(--brand)] py-2 text-xs font-semibold text-white"
+              className="pressable hover-cta w-full rounded-full bg-white py-2 text-xs font-bold text-black"
             >
               Sign in
             </button>
@@ -517,7 +517,7 @@ function AdminLayout() {
     <div className="flex min-h-dvh flex-col bg-[var(--bg)] lg:flex-row">
       <header className="safe-top sticky top-0 z-20 flex items-center justify-between border-b border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur-sm lg:hidden">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--brand)] text-xs font-bold text-white">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-xs font-extrabold text-black">
             D
           </span>
           <div>

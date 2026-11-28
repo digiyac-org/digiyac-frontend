@@ -3,14 +3,15 @@ import { api, DEFAULT_UNIVERSITY_ID, saveStoredSession } from '@digiyac/shared';
 
 interface AuthSheetProps {
   open: boolean;
+  initialMode?: AuthMode;
   onClose: () => void;
   onAuthenticated?: () => void;
 }
 
 type AuthMode = 'login' | 'register' | 'guest';
 
-export function AuthSheet({ open, onClose, onAuthenticated }: AuthSheetProps) {
-  const [mode, setMode] = useState<AuthMode>('login');
+export function AuthSheet({ open, initialMode = 'login', onClose, onAuthenticated }: AuthSheetProps) {
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -18,6 +19,13 @@ export function AuthSheet({ open, onClose, onAuthenticated }: AuthSheetProps) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setMode(initialMode);
+      setError(null);
+    }
+  }, [open, initialMode]);
 
   useEffect(() => {
     if (!open) return;
@@ -73,7 +81,7 @@ export function AuthSheet({ open, onClose, onAuthenticated }: AuthSheetProps) {
       onClick={onClose}
     >
       <div
-        className="sheet-enter safe-bottom w-full max-w-[440px] rounded-t-2xl border border-[var(--border)] bg-[var(--bg)] p-5 sm:rounded-2xl"
+        className="sheet-enter safe-bottom w-full max-w-[440px] rounded-t-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:rounded-2xl sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -96,10 +104,10 @@ export function AuthSheet({ open, onClose, onAuthenticated }: AuthSheetProps) {
           </button>
         </div>
 
-        <div className="mb-4 grid grid-cols-3 gap-1 rounded-xl bg-[var(--surface-2)] p-1">
+        <div className="mb-4 grid grid-cols-3 gap-1 rounded-full bg-black/50 p-1">
           {(
             [
-              { id: 'login', label: 'Sign in' },
+              { id: 'login', label: 'Log in' },
               { id: 'register', label: 'Sign up' },
               { id: 'guest', label: 'Guest' },
             ] as const
@@ -111,8 +119,8 @@ export function AuthSheet({ open, onClose, onAuthenticated }: AuthSheetProps) {
                 setMode(tab.id);
                 setError(null);
               }}
-              className={`pressable rounded-lg py-1.5 text-xs font-semibold ${
-                mode === tab.id ? 'bg-[var(--bg)] text-[var(--ink)]' : 'text-[var(--ink-muted)]'
+              className={`pressable rounded-full py-1.5 text-xs font-bold ${
+                mode === tab.id ? 'bg-white text-black' : 'text-[var(--ink-muted)]'
               }`}
             >
               {tab.label}
@@ -200,12 +208,12 @@ export function AuthSheet({ open, onClose, onAuthenticated }: AuthSheetProps) {
           <button
             type="submit"
             disabled={busy}
-            className="pressable hover-brand min-h-12 w-full rounded-full bg-[var(--brand)] px-6 py-3 text-sm font-bold text-white disabled:opacity-60"
+            className="pressable hover-cta min-h-12 w-full rounded-full bg-white px-6 py-3 text-sm font-bold text-black disabled:opacity-60"
           >
             {busy
               ? 'Connecting...'
               : mode === 'login'
-                ? 'Sign in'
+                ? 'Log in'
                 : mode === 'register'
                   ? 'Create account'
                   : 'Continue as guest'}
