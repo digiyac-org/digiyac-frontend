@@ -92,8 +92,8 @@ function OperationsRadarPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[var(--ink)]">Live Campus Operations Radar</h1>
-          <p className="text-sm text-[var(--ink-muted)]">
+          <h1 className="font-display text-2xl font-extrabold text-[var(--ink)]">Live Campus Operations Radar</h1>
+          <p className="mt-0.5 text-sm text-[var(--ink-muted)]">
             Escrow liability, platform commission revenue, and active campus landmarks.
           </p>
         </div>
@@ -102,7 +102,7 @@ function OperationsRadarPage() {
             type="button"
             disabled={loading}
             onClick={() => void loadSummary()}
-            className="pressable hover-surface rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-xs font-semibold text-[var(--ink)]"
+            className="pressable hover-surface rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-xs font-bold text-[var(--ink)]"
           >
             {loading ? 'Refreshing...' : 'Refresh ledger'}
           </button>

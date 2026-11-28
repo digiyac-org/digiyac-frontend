@@ -59,15 +59,15 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
 
   if (!session) {
     return (
-      <div className="mx-auto max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center sm:p-8">
-        <h1 className="text-base font-semibold text-[var(--ink)]">Track your sent packages</h1>
-        <p className="mt-1 text-xs text-[var(--ink-muted)]">
+      <div className="mx-auto max-w-md rounded-2xl bg-[var(--surface)] p-6 text-center sm:p-8">
+        <h1 className="font-display text-xl font-bold text-[var(--ink)]">Track your sent packages</h1>
+        <p className="mt-2 text-sm text-[var(--ink-muted)]">
           Sign in to view delivery status, shareable recipient links, and order history.
         </p>
         <button
           type="button"
           onClick={onRequireAuth}
-          className="pressable hover-brand mt-4 min-h-10 rounded-xl bg-[var(--brand)] px-4 py-2.5 text-xs font-semibold text-white"
+          className="pressable hover-brand mt-5 min-h-11 rounded-full bg-[var(--brand)] px-6 py-2.5 text-sm font-bold text-white"
         >
           Sign in to view activity
         </button>
@@ -76,13 +76,13 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <h1 className="text-base font-semibold text-[var(--ink)] sm:text-lg">Your Deliveries</h1>
+        <h1 className="font-display text-2xl font-extrabold text-[var(--ink)] sm:text-3xl">Your Deliveries</h1>
         <button
           type="button"
           onClick={() => void loadOrders()}
-          className="pressable hover-surface min-h-9 rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)]"
+          className="pressable hover-surface min-h-9 rounded-full border border-[var(--border)] px-4 py-1.5 text-xs font-semibold text-[var(--ink-muted)]"
         >
           Refresh
         </button>

@@ -117,15 +117,15 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
 
   if (!session) {
     return (
-      <div className="mx-auto max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center sm:p-8">
-        <h1 className="text-base font-semibold text-[var(--ink)]">Campus Courier Hub</h1>
-        <p className="mt-1 text-xs text-[var(--ink-muted)]">
-          Sign in with your student account to complete courier KYC, claim campus deliveries, and track earnings.
+      <div className="mx-auto max-w-md rounded-2xl bg-[var(--surface)] p-6 text-center sm:p-8">
+        <h1 className="font-display text-xl font-bold text-[var(--ink)]">Campus Courier Hub</h1>
+        <p className="mt-2 text-sm text-[var(--ink-muted)]">
+          Sign in with your student account to complete courier KYC, claim campus deliveries, and track payouts.
         </p>
         <button
           type="button"
           onClick={onRequireAuth}
-          className="pressable hover-brand mt-4 min-h-10 rounded-xl bg-[var(--brand)] px-4 py-2.5 text-xs font-semibold text-white"
+          className="pressable hover-brand mt-5 min-h-11 rounded-full bg-[var(--brand)] px-6 py-2.5 text-sm font-bold text-white"
         >
           Sign in to continue
         </button>

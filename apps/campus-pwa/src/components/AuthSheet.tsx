@@ -200,7 +200,7 @@ export function AuthSheet({ open, onClose, onAuthenticated }: AuthSheetProps) {
           <button
             type="submit"
             disabled={busy}
-            className="pressable hover-brand w-full rounded-xl bg-[var(--brand)] px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
+            className="pressable hover-brand min-h-12 w-full rounded-full bg-[var(--brand)] px-6 py-3 text-sm font-bold text-white disabled:opacity-60"
           >
             {busy
               ? 'Connecting...'
