@@ -62,7 +62,7 @@ export function TrackingPage() {
         <p className="text-xs text-[var(--danger)]">{error}</p>
         <Link
           to="/"
-          className="pressable hover-brand inline-block rounded-xl bg-[var(--brand)] px-4 py-2 text-xs font-semibold text-white"
+          className="pressable hover-cta inline-block rounded-full bg-white px-5 py-2.5 text-xs font-bold text-black"
         >
           Back to campus map
         </Link>

@@ -214,7 +214,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
             </button>
             <Link
               to={`/d/${order.trackingCode}`}
-              className="pressable hover-brand flex min-h-11 items-center justify-center rounded-full bg-[var(--brand)] px-4 py-2.5 text-center text-sm font-bold text-white"
+              className="pressable hover-cta flex min-h-11 items-center justify-center rounded-full bg-white px-4 py-2.5 text-center text-sm font-bold text-black"
             >
               Open live tracker
             </Link>
@@ -253,12 +253,12 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
         <div className="space-y-3 lg:col-span-7">
           <div className="flex items-center justify-between gap-2">
-            <div className="grid flex-1 grid-cols-2 gap-1 rounded-full bg-[var(--surface-2)] p-1">
+            <div className="grid flex-1 grid-cols-2 gap-1 rounded-full bg-[var(--surface)] p-1">
               <button
                 type="button"
                 onClick={() => setActivePinMode('pickup')}
                 className={`pressable min-h-9 rounded-full py-1.5 text-xs font-bold ${
-                  activePinMode === 'pickup' ? 'bg-[var(--bg)] text-[var(--ink)]' : 'text-[var(--ink-muted)]'
+                  activePinMode === 'pickup' ? 'bg-white text-black' : 'text-[var(--ink-muted)]'
                 }`}
               >
                 Pin A: Pickup
@@ -267,7 +267,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                 type="button"
                 onClick={() => setActivePinMode('dropoff')}
                 className={`pressable min-h-9 rounded-full py-1.5 text-xs font-bold ${
-                  activePinMode === 'dropoff' ? 'bg-[var(--bg)] text-[var(--brand)]' : 'text-[var(--ink-muted)]'
+                  activePinMode === 'dropoff' ? 'bg-white text-black' : 'text-[var(--ink-muted)]'
                 }`}
               >
                 Pin B: Drop-off
@@ -276,7 +276,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
             <button
               type="button"
               onClick={handleUseMyLocation}
-              className="pressable hover-surface min-h-10 rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-xs font-bold text-[var(--ink)]"
+              className="pressable hover-surface min-h-10 rounded-full bg-[var(--surface)] px-4 py-2 text-xs font-bold text-white"
             >
               Use GPS
             </button>
@@ -307,40 +307,45 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
 
         <form
           onSubmit={handleSubmit}
-          className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-5 sm:p-6 lg:sticky lg:top-24 lg:col-span-5"
+          className="space-y-4 rounded-2xl bg-[var(--surface)] p-5 sm:p-6 lg:sticky lg:top-24 lg:col-span-5"
         >
           <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
-            <h2 className="font-display text-base font-bold text-[var(--ink)]">Route &amp; Package</h2>
+            <h2 className="font-display text-base font-bold text-white">Route &amp; Package</h2>
             <span className="text-xs font-semibold text-[var(--ink-muted)] tabular-nums">
               {meters}m · ~{walkMinutes} min walk
             </span>
           </div>
 
-          <div className="flex gap-3">
-            <div className="flex flex-col items-center pt-8 pb-5" aria-hidden="true">
-              <span className="h-2.5 w-2.5 rounded-full bg-[var(--ink)]" />
-              <span className="my-1 w-px flex-1 bg-[var(--border)]" />
-              <span className="h-2.5 w-2.5 rounded-sm bg-[var(--brand)]" />
+          <div className="relative space-y-2.5">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-7 bottom-7 left-[22px] z-10 w-px bg-neutral-400"
+            />
+            <div className="flex h-13 items-center gap-3 rounded-xl bg-[var(--input-light)] px-3.5 text-black">
+              <span
+                aria-hidden="true"
+                className="relative z-20 h-3 w-3 shrink-0 rounded-full border-[3px] border-black bg-white"
+              />
+              <input
+                required
+                aria-label="Pickup landmark"
+                value={pickupLabel}
+                onChange={(e) => setPickupLabel(e.target.value)}
+                className="min-w-0 flex-1 bg-transparent font-medium text-black outline-none"
+              />
             </div>
-            <div className="flex-1 space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[var(--ink-muted)]">Pickup landmark</label>
-                <input
-                  required
-                  value={pickupLabel}
-                  onChange={(e) => setPickupLabel(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--brand)] focus:bg-[var(--bg)]"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[var(--ink-muted)]">Recipient hostel or faculty</label>
-                <input
-                  required
-                  value={dropoffLabel}
-                  onChange={(e) => setDropoffLabel(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--brand)] focus:bg-[var(--bg)]"
-                />
-              </div>
+            <div className="flex h-13 items-center gap-3 rounded-xl bg-[var(--input-light)] px-3.5 text-black">
+              <span
+                aria-hidden="true"
+                className="relative z-20 h-3 w-3 shrink-0 border-[3px] border-black bg-white"
+              />
+              <input
+                required
+                aria-label="Recipient hostel or faculty"
+                value={dropoffLabel}
+                onChange={(e) => setDropoffLabel(e.target.value)}
+                className="min-w-0 flex-1 bg-transparent font-medium text-black outline-none"
+              />
             </div>
           </div>
 
@@ -352,7 +357,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                 value={receiverName}
                 onChange={(e) => setReceiverName(e.target.value)}
                 placeholder="Ada"
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+                className="w-full rounded-xl border border-[var(--border)] bg-black/50 px-3.5 py-2.5 text-white outline-none focus:border-white"
               />
             </div>
             <div>
@@ -363,7 +368,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                 value={receiverPhone}
                 onChange={(e) => setReceiverPhone(e.target.value)}
                 placeholder="+2348012345678"
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+                className="w-full rounded-xl border border-[var(--border)] bg-black/50 px-3.5 py-2.5 text-white outline-none focus:border-white"
               />
             </div>
           </div>
@@ -375,7 +380,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
               value={packageDescription}
               onChange={(e) => setPackageDescription(e.target.value)}
               placeholder="Hostel keys, charger, and lecture notes"
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+              className="w-full rounded-xl border border-[var(--border)] bg-black/50 px-3.5 py-2.5 text-white outline-none focus:border-white"
             />
           </div>
 
@@ -385,24 +390,26 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
               onClick={() => setPaymentMode('ESCROW')}
               className={`pressable rounded-xl border p-3 text-left ${
                 paymentMode === 'ESCROW'
-                  ? 'border-[var(--brand)] bg-[var(--brand-tint)] text-[var(--ink)]'
-                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--ink-muted)]'
+                  ? 'border-white bg-white text-black'
+                  : 'border-[var(--border)] bg-black/40 text-[var(--ink-muted)]'
               }`}
             >
-              <div className="text-xs font-bold text-[var(--ink)]">Escrow Fee</div>
-              <div className="mt-0.5 text-xs text-[var(--ink-muted)]">Released via 4-digit OTP</div>
+              <div className="text-xs font-bold">Escrow Fee</div>
+              <div className={`mt-0.5 text-xs ${paymentMode === 'ESCROW' ? 'text-neutral-700' : 'text-[var(--ink-muted)]'}`}>
+                Released via 4-digit OTP
+              </div>
             </button>
             <button
               type="button"
               onClick={() => setPaymentMode('PAY_ON_DELIVERY')}
               className={`pressable rounded-xl border p-3 text-left ${
                 paymentMode === 'PAY_ON_DELIVERY'
-                  ? 'border-[var(--ink)] bg-[var(--ink)] text-white'
-                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--ink-muted)]'
+                  ? 'border-white bg-white text-black'
+                  : 'border-[var(--border)] bg-black/40 text-[var(--ink-muted)]'
               }`}
             >
               <div className="text-xs font-bold">Pay on Delivery</div>
-              <div className={`mt-0.5 text-xs ${paymentMode === 'PAY_ON_DELIVERY' ? 'text-white/80' : 'text-[var(--ink-muted)]'}`}>
+              <div className={`mt-0.5 text-xs ${paymentMode === 'PAY_ON_DELIVERY' ? 'text-neutral-700' : 'text-[var(--ink-muted)]'}`}>
                 Cash or transfer at gate
               </div>
             </button>
@@ -417,7 +424,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
           <button
             type="submit"
             disabled={submitting}
-            className="pressable hover-brand min-h-12 w-full rounded-full bg-[var(--brand)] px-6 py-3 text-sm font-bold text-white tabular-nums disabled:opacity-60"
+            className="pressable hover-cta min-h-12 w-full rounded-full bg-white px-6 py-3 text-sm font-bold text-black tabular-nums disabled:opacity-60"
           >
             {submitting
               ? 'Creating delivery...'

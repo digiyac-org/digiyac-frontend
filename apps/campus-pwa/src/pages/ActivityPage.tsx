@@ -67,7 +67,7 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
         <button
           type="button"
           onClick={onRequireAuth}
-          className="pressable hover-brand mt-5 min-h-11 rounded-full bg-[var(--brand)] px-6 py-2.5 text-sm font-bold text-white"
+          className="pressable hover-cta mt-5 min-h-11 rounded-full bg-white px-6 py-2.5 text-sm font-bold text-black"
         >
           Sign in to view activity
         </button>
@@ -107,8 +107,8 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
             Drop a pickup and hostel pin on the Send tab to dispatch your first package.
           </p>
           <Link
-            to="/"
-            className="pressable hover-brand mt-4 inline-block rounded-xl bg-[var(--brand)] px-4 py-2.5 text-xs font-semibold text-white"
+            to="/send"
+            className="pressable hover-cta mt-4 inline-block rounded-full bg-white px-5 py-2.5 text-xs font-bold text-black"
           >
             Send a package
           </Link>
