@@ -59,7 +59,7 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
 
   if (!session) {
     return (
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center">
+      <div className="mx-auto max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center sm:p-8">
         <h1 className="text-base font-semibold text-[var(--ink)]">Track your sent packages</h1>
         <p className="mt-1 text-xs text-[var(--ink-muted)]">
           Sign in to view delivery status, shareable recipient links, and order history.
@@ -67,7 +67,7 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
         <button
           type="button"
           onClick={onRequireAuth}
-          className="pressable hover-brand mt-4 rounded-xl bg-[var(--brand)] px-4 py-2.5 text-xs font-semibold text-white"
+          className="pressable hover-brand mt-4 min-h-10 rounded-xl bg-[var(--brand)] px-4 py-2.5 text-xs font-semibold text-white"
         >
           Sign in to view activity
         </button>
@@ -76,13 +76,13 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-base font-semibold text-[var(--ink)]">Your Deliveries</h1>
+        <h1 className="text-base font-semibold text-[var(--ink)] sm:text-lg">Your Deliveries</h1>
         <button
           type="button"
           onClick={() => void loadOrders()}
-          className="pressable hover-surface rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--ink-muted)]"
+          className="pressable hover-surface min-h-9 rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--ink-muted)]"
         >
           Refresh
         </button>
@@ -95,47 +95,49 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
       )}
 
       {loading ? (
-        <div className="space-y-2.5">
-          {[1, 2].map((n) => (
-            <div key={n} className="h-28 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface)]" />
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="h-32 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface)]" />
           ))}
         </div>
       ) : orders.length === 0 ? (
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center">
+        <div className="mx-auto max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center sm:p-8">
           <p className="text-sm font-medium text-[var(--ink)]">No deliveries sent yet</p>
           <p className="mt-1 text-xs text-[var(--ink-muted)]">
             Drop a pickup and hostel pin on the Send tab to dispatch your first package.
           </p>
           <Link
             to="/"
-            className="pressable hover-brand mt-4 inline-block rounded-xl bg-[var(--brand)] px-4 py-2 text-xs font-semibold text-white"
+            className="pressable hover-brand mt-4 inline-block rounded-xl bg-[var(--brand)] px-4 py-2.5 text-xs font-semibold text-white"
           >
             Send a package
           </Link>
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
           {orders.map((order) => {
             const canCancel = order.status === 'AWAITING_PAYMENT' || order.status === 'SEARCHING_RUNNER';
             const canDispute = order.status === 'IN_TRANSIT' || order.status === 'ARRIVED_PICKUP';
 
             return (
-              <div key={order.id} className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-xs font-bold text-[var(--ink)]">{order.trackingCode}</div>
-                    <div className="mt-0.5 text-xs text-[var(--ink-muted)]">
-                      {order.pickupLabel} to {order.dropoffLabel}
+              <div key={order.id} className="flex flex-col justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[var(--ink)]">{order.trackingCode}</div>
+                      <div className="mt-0.5 text-xs text-[var(--ink-muted)]">
+                        {order.pickupLabel} to {order.dropoffLabel}
+                      </div>
                     </div>
+                    <OrderStatusBadge status={order.status} />
                   </div>
-                  <OrderStatusBadge status={order.status} />
-                </div>
 
-                <div className="mt-2.5 flex items-center justify-between text-xs text-[var(--ink-muted)]">
-                  <span>To: {order.receiverName} · {order.packageDescription}</span>
-                  <span className="font-semibold text-[var(--ink)] tabular-nums">
-                    {formatMinorCurrency(order.deliveryFeeMinor, order.currency)}
-                  </span>
+                  <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
+                    <span className="truncate">To: {order.receiverName} · {order.packageDescription}</span>
+                    <span className="shrink-0 font-semibold text-[var(--ink)] tabular-nums">
+                      {formatMinorCurrency(order.deliveryFeeMinor, order.currency)}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2 border-t border-[var(--border)] pt-2.5">

@@ -30,7 +30,7 @@ const TONE_CLASS = {
 export function OrderStatusBadge({ status }: { status: OrderStatus }) {
   const cfg = ORDER_LABELS[status];
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${TONE_CLASS[cfg.tone]}`}>
+    <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${TONE_CLASS[cfg.tone]}`}>
       {cfg.label}
     </span>
   );
@@ -39,7 +39,7 @@ export function OrderStatusBadge({ status }: { status: OrderStatus }) {
 export function KycStatusBadge({ status }: { status: RunnerKycStatus }) {
   const cfg = KYC_LABELS[status];
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${TONE_CLASS[cfg.tone]}`}>
+    <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${TONE_CLASS[cfg.tone]}`}>
       {cfg.label}
     </span>
   );

@@ -62,8 +62,9 @@ function OperationsRadarPage() {
 
   useEffect(() => {
     if (!mapContainerRef.current) return;
+    const container = mapContainerRef.current;
     const map = new maplibregl.Map({
-      container: mapContainerRef.current,
+      container,
       style: OSM_STYLE,
       center: [3.3945, 6.5177],
       zoom: 15,
@@ -75,7 +76,16 @@ function OperationsRadarPage() {
         .setPopup(new maplibregl.Popup({ offset: 16 }).setText(`${lm.name} (${lm.zone})`))
         .addTo(map);
     }
-    return () => map.remove();
+
+    const resizeObserver = new ResizeObserver(() => {
+      map.resize();
+    });
+    resizeObserver.observe(container);
+
+    return () => {
+      resizeObserver.disconnect();
+      map.remove();
+    };
   }, []);
 
   return (
@@ -102,7 +112,7 @@ function OperationsRadarPage() {
       {!session && (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-xs text-[var(--ink-muted)]">
           Sign in with an <strong className="text-[var(--ink)]">ADMIN</strong> or{' '}
-          <strong className="text-[var(--ink)]">SUPER_ADMIN</strong> account in the sidebar to view live ledger totals.
+          <strong className="text-[var(--ink)]">SUPER_ADMIN</strong> account to view live ledger totals.
         </div>
       )}
 
@@ -135,7 +145,7 @@ function OperationsRadarPage() {
 
       <div
         ref={mapContainerRef}
-        className="h-[440px] w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]"
+        className="h-72 w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] sm:h-96 lg:h-[440px]"
       />
     </div>
   );
@@ -207,17 +217,17 @@ function OrderInspectorPage() {
         </p>
       </div>
 
-      <form onSubmit={handleLookup} className="flex gap-2">
+      <form onSubmit={handleLookup} className="flex flex-col gap-2 sm:flex-row">
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="DGY-XXXXXX or order UUID"
-          className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+          className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--brand)]"
         />
         <button
           type="submit"
           disabled={busy}
-          className="pressable hover-brand rounded-xl bg-[var(--brand)] px-4 py-2 text-xs font-semibold text-white"
+          className="pressable hover-brand min-h-10 rounded-xl bg-[var(--brand)] px-4 py-2 text-xs font-semibold text-white"
         >
           {busy ? 'Searching...' : 'Inspect order'}
         </button>
@@ -230,20 +240,20 @@ function OrderInspectorPage() {
       )}
 
       {order && (
-        <div className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-5">
-          <div className="flex items-center justify-between">
+        <div className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <div className="text-base font-bold text-[var(--ink)]">{order.trackingCode}</div>
               <div className="text-xs text-[var(--ink-muted)]">
                 {order.pickupLabel} to {order.dropoffLabel}
               </div>
             </div>
-            <span className="rounded-full bg-[var(--brand-tint)] px-3 py-1 text-xs font-semibold text-[var(--brand)]">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--brand-tint)] px-3 py-1 text-xs font-semibold text-[var(--brand)]">
               {order.status}
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 border-t border-[var(--border)] pt-3 text-xs">
+          <div className="grid grid-cols-1 gap-3 border-t border-[var(--border)] pt-3 text-xs sm:grid-cols-2">
             <div>
               <span className="text-[var(--ink-muted)]">Recipient:</span>{' '}
               <span className="font-medium text-[var(--ink)]">{order.receiverName}</span>
@@ -256,7 +266,7 @@ function OrderInspectorPage() {
             </div>
           </div>
 
-          <div className="flex gap-2 border-t border-[var(--border)] pt-3">
+          <div className="flex flex-wrap gap-2 border-t border-[var(--border)] pt-3">
             {order.status === 'AWAITING_PAYMENT' && (
               <button
                 type="button"
@@ -341,24 +351,24 @@ function CampusesPricingPage() {
         </button>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)]">
-        <table className="w-full text-left text-xs">
+      <div className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--bg)]">
+        <table className="w-full min-w-[540px] text-left text-xs">
           <thead className="border-b border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]">
             <tr>
-              <th className="px-4 py-2.5 font-semibold">Campus</th>
-              <th className="px-4 py-2.5 font-semibold">Base Fee</th>
-              <th className="px-4 py-2.5 font-semibold">Commission</th>
-              <th className="px-4 py-2.5 font-semibold">Debt Limit</th>
-              <th className="px-4 py-2.5 font-semibold">Multiplier</th>
+              <th className="whitespace-nowrap px-4 py-2.5 font-semibold">Campus</th>
+              <th className="whitespace-nowrap px-4 py-2.5 font-semibold">Base Fee</th>
+              <th className="whitespace-nowrap px-4 py-2.5 font-semibold">Commission</th>
+              <th className="whitespace-nowrap px-4 py-2.5 font-semibold">Debt Limit</th>
+              <th className="whitespace-nowrap px-4 py-2.5 font-semibold">Multiplier</th>
             </tr>
           </thead>
           <tbody>
             <tr className="text-[var(--ink)] tabular-nums">
-              <td className="px-4 py-3 font-semibold">{DEFAULT_CAMPUS_NAME}</td>
-              <td className="px-4 py-3">{formatMinorCurrency(50_000, 'NGN')}</td>
-              <td className="px-4 py-3">20.00%</td>
-              <td className="px-4 py-3">{formatMinorCurrency(250_000, 'NGN')}</td>
-              <td className="px-4 py-3">{surgeActive ? '1.40x' : '1.00x'}</td>
+              <td className="whitespace-nowrap px-4 py-3 font-semibold">{DEFAULT_CAMPUS_NAME}</td>
+              <td className="whitespace-nowrap px-4 py-3">{formatMinorCurrency(50_000, 'NGN')}</td>
+              <td className="whitespace-nowrap px-4 py-3">20.00%</td>
+              <td className="whitespace-nowrap px-4 py-3">{formatMinorCurrency(250_000, 'NGN')}</td>
+              <td className="whitespace-nowrap px-4 py-3">{surgeActive ? '1.40x' : '1.00x'}</td>
             </tr>
           </tbody>
         </table>
@@ -374,6 +384,7 @@ function AdminLayout() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     api.system
@@ -381,6 +392,19 @@ function AdminLayout() {
       .then(() => setApiUp(true))
       .catch(() => setApiUp(false));
   }, []);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
 
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
@@ -403,11 +427,11 @@ function AdminLayout() {
     { path: '/campuses', label: 'Campuses & Surge' },
   ];
 
-  return (
-    <div className="flex min-h-screen bg-[var(--bg)]">
-      <aside className="flex w-64 shrink-0 flex-col justify-between border-r border-[var(--border)] bg-[var(--surface)] p-5">
-        <div>
-          <div className="mb-6 flex items-center gap-2.5">
+  const sidebarContent = (
+    <>
+      <div>
+        <div className="mb-6 flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--brand)] text-sm font-bold text-white">
               D
             </span>
@@ -418,75 +442,131 @@ function AdminLayout() {
               </div>
             </div>
           </div>
-
-          <nav className="space-y-1">
-            {navItems.map((item) => {
-              const active = location.pathname === item.path;
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  className={`pressable block rounded-xl px-3 py-2 text-xs font-semibold ${
-                    active ? 'bg-[var(--brand)] text-white' : 'text-[var(--ink-muted)] hover-surface'
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="pressable rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--ink-muted)] lg:hidden"
+          >
+            Close
+          </button>
         </div>
 
-        <div className="border-t border-[var(--border)] pt-4">
-          {session ? (
-            <div className="space-y-2 text-xs">
-              <div className="font-semibold text-[var(--ink)]">{session.user.fullName}</div>
-              <div className="text-[11px] text-[var(--ink-muted)]">{session.user.role}</div>
-              <button
-                type="button"
-                onClick={clearStoredSession}
-                className="pressable hover-surface w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-1.5 text-xs font-semibold text-[var(--ink)]"
+        <nav className="space-y-1">
+          {navItems.map((item) => {
+            const active = location.pathname === item.path;
+            return (
+              <Link
+                key={item.path}
+                to={item.path}
+                className={`pressable block rounded-xl px-3 py-2.5 text-xs font-semibold ${
+                  active ? 'bg-[var(--brand)] text-white' : 'text-[var(--ink-muted)] hover-surface'
+                }`}
               >
-                Sign out
-              </button>
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+
+      <div className="border-t border-[var(--border)] pt-4">
+        {session ? (
+          <div className="space-y-2 text-xs">
+            <div className="font-semibold text-[var(--ink)]">{session.user.fullName}</div>
+            <div className="text-[11px] text-[var(--ink-muted)]">{session.user.role}</div>
+            <button
+              type="button"
+              onClick={clearStoredSession}
+              className="pressable hover-surface w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 text-xs font-semibold text-[var(--ink)]"
+            >
+              Sign out
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleLogin} className="space-y-2">
+            <div className="text-xs font-semibold text-[var(--ink)]">Admin Sign In</div>
+            <input
+              required
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder="Email or phone"
+              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+            />
+            <input
+              required
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Password"
+              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+            />
+            {authError && <div className="text-[11px] text-[var(--danger)]">{authError}</div>}
+            <button
+              type="submit"
+              className="pressable hover-brand w-full rounded-lg bg-[var(--brand)] py-2 text-xs font-semibold text-white"
+            >
+              Sign in
+            </button>
+          </form>
+        )}
+      </div>
+    </>
+  );
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-[var(--bg)] lg:flex-row">
+      <header className="safe-top sticky top-0 z-20 flex items-center justify-between border-b border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur-sm lg:hidden">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--brand)] text-xs font-bold text-white">
+            D
+          </span>
+          <div>
+            <div className="text-sm font-bold text-[var(--ink)]">DIGIYAC Admin</div>
+            <div className="text-[11px] text-[var(--ink-muted)]">
+              {apiUp === true ? 'Java Core Live' : apiUp === false ? 'Java Core Offline' : 'Connecting...'}
             </div>
-          ) : (
-            <form onSubmit={handleLogin} className="space-y-2">
-              <div className="text-xs font-semibold text-[var(--ink)]">Admin Sign In</div>
-              <input
-                required
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="Email or phone"
-                className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)]"
-              />
-              <input
-                required
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)]"
-              />
-              {authError && <div className="text-[11px] text-[var(--danger)]">{authError}</div>}
-              <button
-                type="submit"
-                className="pressable hover-brand w-full rounded-lg bg-[var(--brand)] py-1.5 text-xs font-semibold text-white"
-              >
-                Sign in
-              </button>
-            </form>
-          )}
+          </div>
         </div>
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          aria-expanded={mobileMenuOpen}
+          className="pressable hover-surface inline-flex min-h-10 items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)]"
+        >
+          Menu
+        </button>
+      </header>
+
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 flex bg-black/40 lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Admin navigation"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <aside
+            className="safe-top safe-bottom flex h-full w-72 max-w-[85vw] flex-col justify-between border-r border-[var(--border)] bg-[var(--surface)] p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+
+      <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-[var(--border)] bg-[var(--surface)] p-5 lg:sticky lg:top-0 lg:flex lg:h-dvh">
+        {sidebarContent}
       </aside>
 
-      <main className="flex-1 p-8">
-        <Routes>
-          <Route path="/" element={<OperationsRadarPage />} />
-          <Route path="/disputes" element={<OrderInspectorPage />} />
-          <Route path="/kyc" element={<CourierKycQueuePage />} />
-          <Route path="/campuses" element={<CampusesPricingPage />} />
-        </Routes>
+      <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+        <div className="mx-auto max-w-6xl">
+          <Routes>
+            <Route path="/" element={<OperationsRadarPage />} />
+            <Route path="/disputes" element={<OrderInspectorPage />} />
+            <Route path="/kyc" element={<CourierKycQueuePage />} />
+            <Route path="/campuses" element={<CampusesPricingPage />} />
+          </Routes>
+        </div>
       </main>
     </div>
   );
