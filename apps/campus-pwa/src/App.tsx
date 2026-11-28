@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
-import { api, clearStoredSession } from '@digiyac/shared';
+import { clearStoredSession } from '@digiyac/shared';
 import { AuthSheet } from './components/AuthSheet';
 import { BrandLogo } from './components/BrandLogo';
 import { useSession } from './hooks/useSession';
@@ -9,31 +9,6 @@ import { CourierHubPage } from './pages/CourierHubPage';
 import { HomePage } from './pages/HomePage';
 import { SendPackagePage } from './pages/SendPackagePage';
 import { TrackingPage } from './pages/TrackingPage';
-
-function CampusStatusPill() {
-  const [status, setStatus] = useState<'checking' | 'up' | 'offline'>('checking');
-
-  useEffect(() => {
-    api.system
-      .ping()
-      .then(() => setStatus('up'))
-      .catch(() => setStatus('offline'));
-  }, []);
-
-  const dotColor =
-    status === 'up'
-      ? 'bg-[var(--ok)]'
-      : status === 'offline'
-        ? 'bg-[var(--warn)]'
-        : 'bg-[var(--ink-muted)]';
-
-  return (
-    <span className="hidden items-center gap-2 rounded-full bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold text-white sm:inline-flex">
-      <span className={`h-2 w-2 rounded-full ${dotColor}`} />
-      UNILAG · {status === 'up' ? 'Live' : status === 'offline' ? 'Offline' : 'Sync'}
-    </span>
-  );
-}
 
 function AppShell() {
   const location = useLocation();
@@ -89,7 +64,6 @@ function AppShell() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <CampusStatusPill />
             {session ? (
               <>
                 <span className="hidden rounded-full bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold text-white sm:inline-flex">
