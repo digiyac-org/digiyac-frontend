@@ -380,18 +380,10 @@ function CampusesPricingPage() {
 function AdminLayout() {
   const location = useLocation();
   const session = useAdminSession();
-  const [apiUp, setApiUp] = useState<boolean | null>(null);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  useEffect(() => {
-    api.system
-      .ping()
-      .then(() => setApiUp(true))
-      .catch(() => setApiUp(false));
-  }, []);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -431,16 +423,9 @@ function AdminLayout() {
     <>
       <div>
         <div className="mb-6 flex items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-sm font-extrabold text-black">
-              D
-            </span>
-            <div>
-              <div className="font-display text-sm font-extrabold text-white">DIGIYAC Admin</div>
-              <div className="text-[11px] text-[var(--ink-muted)]">
-                {apiUp === true ? 'Java Core Live' : apiUp === false ? 'Java Core Offline' : 'Connecting...'}
-              </div>
-            </div>
+          <div>
+            <div className="font-display text-base font-extrabold tracking-tight text-white">DIGIYAC Admin</div>
+            <div className="text-[11px] text-[var(--ink-muted)]">Operations &amp; Ledger</div>
           </div>
           <button
             type="button"
@@ -516,16 +501,9 @@ function AdminLayout() {
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--bg)] lg:flex-row">
       <header className="safe-top sticky top-0 z-20 flex items-center justify-between border-b border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur-sm lg:hidden">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-xs font-extrabold text-black">
-            D
-          </span>
-          <div>
-            <div className="text-sm font-bold text-[var(--ink)]">DIGIYAC Admin</div>
-            <div className="text-[11px] text-[var(--ink-muted)]">
-              {apiUp === true ? 'Java Core Live' : apiUp === false ? 'Java Core Offline' : 'Connecting...'}
-            </div>
-          </div>
+        <div>
+          <div className="font-display text-base font-extrabold tracking-tight text-white">DIGIYAC Admin</div>
+          <div className="text-[11px] text-[var(--ink-muted)]">Operations &amp; Ledger</div>
         </div>
         <button
           type="button"
