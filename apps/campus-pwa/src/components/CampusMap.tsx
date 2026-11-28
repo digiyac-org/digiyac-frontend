@@ -102,7 +102,14 @@ export function CampusMap({
 
     mapRef.current = map;
 
+    const container = containerRef.current;
+    const resizeObserver = new ResizeObserver(() => {
+      map.resize();
+    });
+    resizeObserver.observe(container);
+
     return () => {
+      resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
     };

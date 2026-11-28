@@ -57,7 +57,7 @@ export function TrackingPage() {
 
   if (error) {
     return (
-      <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+      <div className="mx-auto max-w-lg space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
         <h1 className="text-base font-semibold text-[var(--ink)]">Tracking code unavailable</h1>
         <p className="text-xs text-[var(--danger)]">{error}</p>
         <Link
@@ -72,9 +72,9 @@ export function TrackingPage() {
 
   if (!tracking) {
     return (
-      <div className="space-y-3">
-        <div className="h-52 animate-pulse rounded-xl border border-[var(--border)] bg-[var(--surface)]" />
-        <div className="h-32 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface)]" />
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start lg:gap-8">
+        <div className="h-56 animate-pulse rounded-xl border border-[var(--border)] bg-[var(--surface)] sm:h-72 lg:col-span-7 lg:h-[480px]" />
+        <div className="h-64 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface)] lg:col-span-5" />
       </div>
     );
   }
@@ -85,15 +85,17 @@ export function TrackingPage() {
     : null;
 
   return (
-    <div className="space-y-3">
-      <CampusMap
-        center={{ lat: tracking.dropoffLat, lng: tracking.dropoffLng }}
-        pickupPin={{ lat: tracking.pickupLat, lng: tracking.pickupLng }}
-        dropoffPin={{ lat: tracking.dropoffLat, lng: tracking.dropoffLng }}
-        heightClass="h-52"
-      />
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start lg:gap-8">
+      <div className="lg:col-span-7">
+        <CampusMap
+          center={{ lat: tracking.dropoffLat, lng: tracking.dropoffLng }}
+          pickupPin={{ lat: tracking.pickupLat, lng: tracking.pickupLng }}
+          dropoffPin={{ lat: tracking.dropoffLat, lng: tracking.dropoffLng }}
+          heightClass="h-56 sm:h-72 lg:h-[480px]"
+        />
+      </div>
 
-      <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+      <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 sm:p-5 lg:col-span-5">
         <div className="flex items-center justify-between">
           <div>
             <div className="text-xs font-medium text-[var(--ink-muted)]">Tracking Code</div>

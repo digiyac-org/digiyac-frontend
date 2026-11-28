@@ -124,88 +124,99 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
   if (createdOrder) {
     const { order, pickupCode, deliveryOtp } = createdOrder;
     return (
-      <div className="space-y-4">
-        <div className="rounded-2xl border border-[var(--ok)]/30 bg-[var(--ok-tint)] p-4">
-          <div className="text-xs font-semibold text-[var(--ok)]">Package Ready</div>
-          <h1 className="mt-1 text-lg font-bold text-[var(--ink)]">{order.trackingCode}</h1>
-          <p className="mt-1 text-xs text-[var(--ink-muted)]">
-            {order.pickupLabel} to {order.dropoffLabel}. Keep these one-time 4-digit codes safe.
-          </p>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start lg:gap-8">
+        <div className="lg:col-span-7">
+          <CampusMap
+            center={{ lat: order.dropoffLat, lng: order.dropoffLng }}
+            pickupPin={{ lat: order.pickupLat, lng: order.pickupLng }}
+            dropoffPin={{ lat: order.dropoffLat, lng: order.dropoffLng }}
+            heightClass="h-52 sm:h-64 lg:h-[420px]"
+          />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
-            <div className="text-[11px] font-medium text-[var(--ink-muted)]">Pickup Code (for courier)</div>
-            <div className="mt-1 text-2xl font-bold tracking-widest text-[var(--ink)] tabular-nums">
-              {pickupCode}
+        <div className="space-y-4 lg:col-span-5">
+          <div className="rounded-2xl border border-[var(--ok)]/30 bg-[var(--ok-tint)] p-4 sm:p-5">
+            <div className="text-xs font-semibold text-[var(--ok)]">Package Ready</div>
+            <h1 className="mt-1 text-lg font-bold text-[var(--ink)]">{order.trackingCode}</h1>
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">
+              {order.pickupLabel} to {order.dropoffLabel}. Keep these one-time 4-digit codes safe.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
+              <div className="text-[11px] font-medium text-[var(--ink-muted)]">Pickup Code (for courier)</div>
+              <div className="mt-1 text-2xl font-bold tracking-widest text-[var(--ink)] tabular-nums">
+                {pickupCode}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
+              <div className="text-[11px] font-medium text-[var(--ink-muted)]">Delivery OTP (for friend)</div>
+              <div className="mt-1 text-2xl font-bold tracking-widest text-[var(--brand)] tabular-nums">
+                {deliveryOtp}
+              </div>
             </div>
           </div>
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
-            <div className="text-[11px] font-medium text-[var(--ink-muted)]">Delivery OTP (for friend)</div>
-            <div className="mt-1 text-2xl font-bold tracking-widest text-[var(--brand)] tabular-nums">
-              {deliveryOtp}
+
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-xs text-[var(--ink-muted)]">
+            <div className="flex justify-between gap-3">
+              <span className="shrink-0">Status</span>
+              <span className="font-semibold text-[var(--ink)]">{order.status}</span>
+            </div>
+            <div className="mt-1.5 flex justify-between gap-3">
+              <span className="shrink-0">Delivery Fee</span>
+              <span className="font-semibold text-[var(--ink)] tabular-nums">
+                {formatMinorCurrency(order.deliveryFeeMinor, order.currency)}
+              </span>
+            </div>
+            <div className="mt-1.5 flex flex-col gap-0.5 sm:flex-row sm:justify-between sm:gap-3">
+              <span className="shrink-0">Order ID (for courier test)</span>
+              <span className="break-all font-mono text-[11px] text-[var(--ink)] sm:text-right">{order.id}</span>
             </div>
           </div>
-        </div>
 
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-xs text-[var(--ink-muted)]">
-          <div className="flex justify-between">
-            <span>Status</span>
-            <span className="font-semibold text-[var(--ink)]">{order.status}</span>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => handleCopyTrackingLink(order.trackingCode)}
+              className="pressable hover-surface min-h-11 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs font-semibold text-[var(--ink)]"
+            >
+              {copiedLink ? 'Link copied' : 'Copy tracking link'}
+            </button>
+            <Link
+              to={`/d/${order.trackingCode}`}
+              className="pressable hover-brand flex min-h-11 items-center justify-center rounded-xl bg-[var(--brand)] px-3 py-2.5 text-center text-xs font-semibold text-white"
+            >
+              Open live tracker
+            </Link>
           </div>
-          <div className="mt-1.5 flex justify-between">
-            <span>Delivery Fee</span>
-            <span className="font-semibold text-[var(--ink)] tabular-nums">
-              {formatMinorCurrency(order.deliveryFeeMinor, order.currency)}
-            </span>
-          </div>
-          <div className="mt-1.5 flex justify-between">
-            <span>Order ID (for courier test)</span>
-            <span className="font-mono text-[11px] text-[var(--ink)]">{order.id}</span>
-          </div>
-        </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
-            onClick={() => handleCopyTrackingLink(order.trackingCode)}
-            className="pressable hover-surface rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs font-semibold text-[var(--ink)]"
+            onClick={() => {
+              setCreatedOrder(null);
+              setReceiverName('');
+              setReceiverPhone('');
+              setPackageDescription('');
+            }}
+            className="pressable min-h-11 w-full rounded-xl border border-[var(--border)] py-2.5 text-xs font-semibold text-[var(--ink-muted)]"
           >
-            {copiedLink ? 'Link copied' : 'Copy tracking link'}
+            Send another package
           </button>
-          <Link
-            to={`/d/${order.trackingCode}`}
-            className="pressable hover-brand rounded-xl bg-[var(--brand)] px-3 py-2.5 text-center text-xs font-semibold text-white"
-          >
-            Open live tracker
-          </Link>
         </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setCreatedOrder(null);
-            setReceiverName('');
-            setReceiverPhone('');
-            setPackageDescription('');
-          }}
-          className="pressable w-full rounded-xl border border-[var(--border)] py-2.5 text-xs font-semibold text-[var(--ink-muted)]"
-        >
-          Send another package
-        </button>
       </div>
     );
   }
 
   return (
-    <div className="space-y-3">
-      <div className="space-y-2.5">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start lg:gap-8">
+      <div className="space-y-3 lg:col-span-7">
         <div className="flex items-center justify-between gap-2">
           <div className="grid flex-1 grid-cols-2 gap-1 rounded-xl bg-[var(--surface-2)] p-1">
             <button
               type="button"
               onClick={() => setActivePinMode('pickup')}
-              className={`pressable rounded-lg py-1.5 text-xs font-semibold ${
+              className={`pressable min-h-9 rounded-lg py-1.5 text-xs font-semibold ${
                 activePinMode === 'pickup' ? 'bg-[var(--bg)] text-[var(--ink)]' : 'text-[var(--ink-muted)]'
               }`}
             >
@@ -214,7 +225,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
             <button
               type="button"
               onClick={() => setActivePinMode('dropoff')}
-              className={`pressable rounded-lg py-1.5 text-xs font-semibold ${
+              className={`pressable min-h-9 rounded-lg py-1.5 text-xs font-semibold ${
                 activePinMode === 'dropoff' ? 'bg-[var(--bg)] text-[var(--brand)]' : 'text-[var(--ink-muted)]'
               }`}
             >
@@ -224,7 +235,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
           <button
             type="button"
             onClick={handleUseMyLocation}
-            className="pressable hover-surface rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs font-semibold text-[var(--ink)]"
+            className="pressable hover-surface min-h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-xs font-semibold text-[var(--ink)]"
           >
             GPS
           </button>
@@ -236,10 +247,10 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
           dropoffPin={dropoffPin}
           activeMode={activePinMode}
           onSelectPin={handleMapSelect}
-          heightClass="h-52"
+          heightClass="h-56 sm:h-72 lg:h-[500px]"
         />
 
-        <div className="chip-scroll flex gap-1.5 overflow-x-auto pb-0.5">
+        <div className="chip-scroll flex gap-1.5 overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible">
           {CAMPUS_LANDMARKS.map((lm) => (
             <button
               key={lm.id}
@@ -253,7 +264,10 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 sm:p-5 lg:sticky lg:top-24 lg:col-span-5"
+      >
         <div className="flex items-center justify-between border-b border-[var(--border)] pb-2.5">
           <h1 className="text-sm font-semibold text-[var(--ink)]">Route &amp; Package Details</h1>
           <span className="text-xs font-medium text-[var(--ink-muted)] tabular-nums">
@@ -261,7 +275,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
           <div>
             <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">A · Pickup landmark</label>
             <input
@@ -282,7 +296,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Friend&apos;s name</label>
             <input
@@ -317,7 +331,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-2 pt-0.5">
+        <div className="grid grid-cols-1 gap-2 pt-0.5 sm:grid-cols-2">
           <button
             type="button"
             onClick={() => setPaymentMode('ESCROW')}
@@ -355,7 +369,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
         <button
           type="submit"
           disabled={submitting}
-          className="pressable hover-brand w-full rounded-xl bg-[var(--brand)] px-4 py-3 text-sm font-semibold text-white tabular-nums disabled:opacity-60"
+          className="pressable hover-brand min-h-11 w-full rounded-xl bg-[var(--brand)] px-4 py-3 text-sm font-semibold text-white tabular-nums disabled:opacity-60"
         >
           {submitting
             ? 'Creating delivery...'
