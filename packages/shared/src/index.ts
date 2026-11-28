@@ -1,7 +1,14 @@
+export type UserRole = 'STUDENT' | 'RUNNER' | 'ADMIN' | 'SUPER_ADMIN';
+
+export type AccountTier = 'LIGHT' | 'STANDARD';
+
+export type RunnerKycStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
+
+export type TransportMode = 'FOOT' | 'BICYCLE' | 'SCOOTER' | 'BIKE';
+
 export type PaymentMode = 'ESCROW' | 'PAY_ON_DELIVERY';
 
 export type OrderStatus =
-  | 'CREATED'
   | 'AWAITING_PAYMENT'
   | 'SEARCHING_RUNNER'
   | 'ASSIGNED'
@@ -9,16 +16,43 @@ export type OrderStatus =
   | 'IN_TRANSIT'
   | 'DELIVERED'
   | 'DISPUTED'
+  | 'CANCELLED'
   | 'REFUNDED';
 
-export type RunnerKycStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
+export type PostingDirection = 'DEBIT' | 'CREDIT';
 
-export type TransportMode = 'FOOT' | 'BICYCLE' | 'SCOOTER' | 'BIKE';
+export type LedgerReferenceType =
+  | 'ORDER_ESCROW_LOCK'
+  | 'ORDER_SETTLEMENT'
+  | 'ORDER_ESCROW_REFUND'
+  | 'WALLET_TOPUP'
+  | 'PAYOUT_HOLD'
+  | 'PAYOUT_SETTLED'
+  | 'PAYOUT_REVERSED';
 
-export interface MoneyDto {
-  amountMinor: number;
-  currency: string;
+export interface Coordinates {
+  lat: number;
+  lng: number;
 }
+
+export interface CampusLandmarkPreset {
+  id: string;
+  name: string;
+  zone: string;
+  coords: Coordinates;
+}
+
+export const DEFAULT_UNIVERSITY_ID = '11111111-1111-1111-1111-111111111111';
+export const DEFAULT_CAMPUS_NAME = 'UNILAG Akoka';
+
+export const CAMPUS_LANDMARKS: CampusLandmarkPreset[] = [
+  { id: 'main-gate', name: 'Main Gate', zone: 'Entry', coords: { lat: 6.5171, lng: 3.3847 } },
+  { id: 'eng-b', name: 'Engineering Block B', zone: 'Academic', coords: { lat: 6.5179, lng: 3.3967 } },
+  { id: 'moremi', name: 'Moremi Hall Gate', zone: 'Hostels', coords: { lat: 6.5194, lng: 3.3988 } },
+  { id: 'senate', name: 'Senate Building', zone: 'Central', coords: { lat: 6.5186, lng: 3.3924 } },
+  { id: 'science', name: 'Science Complex', zone: 'Academic', coords: { lat: 6.5162, lng: 3.3991 } },
+  { id: 'jaja', name: 'Jaja Hall', zone: 'Hostels', coords: { lat: 6.5154, lng: 3.3941 } },
+];
 
 export interface ApiResponse<T> {
   success: boolean;
@@ -27,9 +61,206 @@ export interface ApiResponse<T> {
   timestamp: string;
 }
 
-export interface Coordinates {
+export interface UserSummary {
+  id: string;
+  universityId: string | null;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  role: UserRole;
+  accountTier: AccountTier;
+  suspended: boolean;
+}
+
+export interface AuthTokenResponse {
+  accessToken: string;
+  expiresInSeconds: number;
+  user: UserSummary;
+}
+
+export interface RegisterStudentRequest {
+  fullName: string;
+  phone: string;
+  email: string;
+  password: string;
+  universityId: string;
+}
+
+export interface LoginRequest {
+  identifier: string;
+  password: string;
+}
+
+export interface GuestCheckoutRequest {
+  fullName: string;
+  phone: string;
+  universityId?: string;
+}
+
+export interface SubmitRunnerKycRequest {
+  universityId: string;
+  matricNumber: string;
+  bankCode: string;
+  accountNumber: string;
+  idDocumentUrl: string;
+  liveSelfieUrl: string;
+  guarantorPhone: string;
+  transportMode: TransportMode;
+}
+
+export interface RunnerKycResponse {
+  userId: string;
+  universityId: string;
+  matricNumber: string;
+  transportMode: TransportMode;
+  kycStatus: RunnerKycStatus;
+  trustTier: number;
+  ratingAvg: number;
+  online: boolean;
+}
+
+export interface CreateDeliveryOrderRequest {
+  universityId: string;
+  pickupLandmarkId?: string | null;
+  dropoffLandmarkId?: string | null;
+  pickupLabel: string;
+  dropoffLabel: string;
+  pickupLat: number;
+  pickupLng: number;
+  dropoffLat: number;
+  dropoffLng: number;
+  receiverName: string;
+  receiverPhone: string;
+  packageDescription: string;
+  paymentMode: PaymentMode;
+}
+
+export interface DeliveryOrderResponse {
+  id: string;
+  trackingCode: string;
+  universityId: string;
+  requesterId: string;
+  runnerId: string | null;
+  pickupLabel: string;
+  dropoffLabel: string;
+  pickupLat: number;
+  pickupLng: number;
+  dropoffLat: number;
+  dropoffLng: number;
+  receiverName: string;
+  packageDescription: string;
+  paymentMode: PaymentMode;
+  currency: string;
+  deliveryFeeMinor: number;
+  status: OrderStatus;
+  pickupPhotoUrl: string | null;
+  arrivedDropoffAt: string | null;
+  deliveredAt: string | null;
+  createdAt: string;
+}
+
+export interface OrderCreatedResponse {
+  order: DeliveryOrderResponse;
+  pickupCode: string;
+  deliveryOtp: string;
+}
+
+export interface PublicTrackingResponse {
+  trackingCode: string;
+  status: OrderStatus;
+  paymentMode: PaymentMode;
+  pickupLabel: string;
+  dropoffLabel: string;
+  pickupLat: number;
+  pickupLng: number;
+  dropoffLat: number;
+  dropoffLng: number;
+  currency: string;
+  deliveryFeeMinor: number;
+  waitingTimerStartedAt: string | null;
+  deliveredAt: string | null;
+}
+
+export interface GeoLocationRequest {
   lat: number;
   lng: number;
+}
+
+export interface ConfirmPickupRequest {
+  pickupPhotoUrl: string;
+  pickupCode: string;
+}
+
+export interface CompleteDeliveryRequest {
+  deliveryOtp: string;
+}
+
+export interface DisputeOrderRequest {
+  reason: string;
+}
+
+export interface WalletSummaryResponse {
+  userId: string;
+  currency: string;
+  availableBalanceMinor: number;
+  lockedBalanceMinor: number;
+  debtLimitMinor: number;
+  cashDeliveriesLocked: boolean;
+}
+
+export interface WalletTransactionResponse {
+  postingId: string;
+  ledgerEntryId: string;
+  direction: PostingDirection;
+  amountMinor: number;
+  signedDeltaMinor: number;
+  currency: string;
+  referenceType: LedgerReferenceType | null;
+  referenceId: string | null;
+  description: string;
+  createdAt: string;
+}
+
+export interface PlatformFinanceSnapshot {
+  currency: string;
+  escrowHeldMinor: number;
+  platformRevenueMinor: number;
+  gatewayClearingMinor: number;
+}
+
+const SESSION_STORAGE_KEY = 'digiyac.auth.session.v1';
+const SESSION_EVENT = 'digiyac:session';
+
+export function getStoredSession(): AuthTokenResponse | null {
+  try {
+    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as AuthTokenResponse;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredSession(session: AuthTokenResponse): void {
+  window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+  window.dispatchEvent(new CustomEvent(SESSION_EVENT));
+}
+
+export function clearStoredSession(): void {
+  window.localStorage.removeItem(SESSION_STORAGE_KEY);
+  window.dispatchEvent(new CustomEvent(SESSION_EVENT));
+}
+
+export function subscribeSession(listener: () => void): () => void {
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === SESSION_STORAGE_KEY) listener();
+  };
+  window.addEventListener(SESSION_EVENT, listener);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    window.removeEventListener(SESSION_EVENT, listener);
+    window.removeEventListener('storage', onStorage);
+  };
 }
 
 export function formatMinorCurrency(amountMinor: number, currency = 'NGN'): string {
@@ -46,18 +277,119 @@ export function formatMinorCurrency(amountMinor: number, currency = 'NGN'): stri
   }
 }
 
+export function distanceMeters(a: Coordinates, b: Coordinates): number {
+  const R = 6_371_000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const s =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
+
+export function estimateDeliveryFeeMinor(pickup: Coordinates, dropoff: Coordinates): number {
+  const meters = distanceMeters(pickup, dropoff);
+  const extraKm = meters > 500 ? Math.ceil((meters - 500) / 1000) : 0;
+  return 50_000 + extraKm * 15_000;
+}
+
 export async function fetchApi<T>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {
+  const session = getStoredSession();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(init?.headers as Record<string, string> | undefined),
+  };
+  if (session?.accessToken && !headers['Authorization']) {
+    headers['Authorization'] = `Bearer ${session.accessToken}`;
+  }
+
   const response = await fetch(path, {
     ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
+    headers,
   });
 
-  const payload = (await response.json()) as ApiResponse<T>;
-  if (!response.ok || !payload.success) {
-    throw new Error(payload.message || `Request failed with status ${response.status}`);
+  const text = await response.text();
+  let payload: ApiResponse<T> | null = null;
+  try {
+    payload = text ? (JSON.parse(text) as ApiResponse<T>) : null;
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok || !payload?.success) {
+    if (response.status === 401 && session?.accessToken) {
+      clearStoredSession();
+    }
+    throw new Error(payload?.message || `Request failed (${response.status})`);
   }
   return payload;
 }
+
+export const api = {
+  system: {
+    ping: () => fetchApi<{ service: string; status: string }>('/api/v1/system/ping'),
+  },
+  auth: {
+    register: (body: RegisterStudentRequest) =>
+      fetchApi<AuthTokenResponse>('/api/v1/auth/register', { method: 'POST', body: JSON.stringify(body) }),
+    login: (body: LoginRequest) =>
+      fetchApi<AuthTokenResponse>('/api/v1/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+    guest: (body: GuestCheckoutRequest) =>
+      fetchApi<AuthTokenResponse>('/api/v1/auth/guest', { method: 'POST', body: JSON.stringify(body) }),
+    me: () => fetchApi<UserSummary>('/api/v1/auth/me'),
+  },
+  runners: {
+    submitKyc: (body: SubmitRunnerKycRequest) =>
+      fetchApi<RunnerKycResponse>('/api/v1/runners/kyc', { method: 'POST', body: JSON.stringify(body) }),
+    myKyc: () => fetchApi<RunnerKycResponse>('/api/v1/runners/kyc/me'),
+  },
+  deliveries: {
+    create: (body: CreateDeliveryOrderRequest) =>
+      fetchApi<OrderCreatedResponse>('/api/v1/deliveries', { method: 'POST', body: JSON.stringify(body) }),
+    track: (trackingCode: string) =>
+      fetchApi<PublicTrackingResponse>(`/api/v1/deliveries/track/${encodeURIComponent(trackingCode)}`),
+    myOrders: () => fetchApi<DeliveryOrderResponse[]>('/api/v1/deliveries/my'),
+    runnerActive: () => fetchApi<DeliveryOrderResponse[]>('/api/v1/deliveries/runner/active'),
+    getById: (orderId: string) => fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}`),
+    confirmEscrow: (orderId: string) =>
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/confirm-escrow`, { method: 'POST' }),
+    accept: (orderId: string) =>
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/accept`, { method: 'POST' }),
+    arrivePickup: (orderId: string, body: GeoLocationRequest) =>
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/arrive-pickup`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    confirmPickup: (orderId: string, body: ConfirmPickupRequest) =>
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/pickup`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    arriveDropoff: (orderId: string, body: GeoLocationRequest) =>
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/arrive-dropoff`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    complete: (orderId: string, body: CompleteDeliveryRequest) =>
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/complete`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    dispute: (orderId: string, body: DisputeOrderRequest) =>
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/dispute`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    cancel: (orderId: string) =>
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/cancel`, { method: 'POST' }),
+  },
+  wallets: {
+    me: (currency = 'NGN') =>
+      fetchApi<WalletSummaryResponse>(`/api/v1/wallets/me?currency=${encodeURIComponent(currency)}`),
+    myTransactions: (currency = 'NGN') =>
+      fetchApi<WalletTransactionResponse[]>(`/api/v1/wallets/me/transactions?currency=${encodeURIComponent(currency)}`),
+    systemSummary: (currency = 'NGN') =>
+      fetchApi<PlatformFinanceSnapshot>(`/api/v1/wallets/system/summary?currency=${encodeURIComponent(currency)}`),
+  },
+};

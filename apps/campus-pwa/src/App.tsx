@@ -1,265 +1,117 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Link, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import { fetchApi, formatMinorCurrency, type Coordinates, type PaymentMode } from '@digiyac/shared';
-import { CampusMap } from './components/CampusMap';
+import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
+import { api, clearStoredSession } from '@digiyac/shared';
+import { AuthSheet } from './components/AuthSheet';
+import { useSession } from './hooks/useSession';
+import { ActivityPage } from './pages/ActivityPage';
+import { CourierHubPage } from './pages/CourierHubPage';
+import { SendPackagePage } from './pages/SendPackagePage';
+import { TrackingPage } from './pages/TrackingPage';
 
-const DEFAULT_CAMPUS_CENTER: Coordinates = { lat: 6.5179, lng: 3.3967 };
-
-function BackendStatusPill() {
+function BackendStatusDot() {
   const [status, setStatus] = useState<'checking' | 'up' | 'offline'>('checking');
 
   useEffect(() => {
-    fetchApi<{ service: string; status: string }>('/api/v1/system/ping')
+    api.system
+      .ping()
       .then(() => setStatus('up'))
       .catch(() => setStatus('offline'));
   }, []);
 
-  const pillStyles =
+  const dotColor =
     status === 'up'
-      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      ? 'bg-[var(--ok)]'
       : status === 'offline'
-        ? 'bg-amber-50 text-amber-700 border-amber-200'
-        : 'bg-slate-100 text-slate-600 border-slate-200';
-
-  const label =
-    status === 'up' ? 'Java Core Online' : status === 'offline' ? 'Java Core Offline' : 'Checking API';
+        ? 'bg-[var(--warn)]'
+        : 'bg-[var(--ink-muted)]';
 
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${pillStyles}`}>
-      <span
-        className={`h-1.5 w-1.5 rounded-full ${
-          status === 'up' ? 'bg-emerald-500' : status === 'offline' ? 'bg-amber-500' : 'bg-slate-400'
-        }`}
-      />
-      {label}
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink-muted)]">
+      <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
+      {status === 'up' ? 'Live' : status === 'offline' ? 'Offline' : 'Sync'}
     </span>
-  );
-}
-
-function StudentBookPage() {
-  const [paymentMode, setPaymentMode] = useState<PaymentMode>('ESCROW');
-  const [pickupLabel, setPickupLabel] = useState('Engineering Block B');
-  const [dropoffLabel, setDropoffLabel] = useState('Moremi Hall Gate');
-  const [dropoffPin, setDropoffPin] = useState<Coordinates>({ lat: 6.5194, lng: 3.3988 });
-  const deliveryFeeMinor = 100_000;
-
-  return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="mb-3 flex items-center justify-between">
-          <div>
-            <h1 className="text-base font-semibold text-slate-900">Send a Package Across Campus</h1>
-            <p className="text-xs text-slate-500">Tap the map to drop the recipient&apos;s hostel or faculty pin</p>
-          </div>
-          <span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
-            Campus #1
-          </span>
-        </div>
-
-        <CampusMap
-          center={DEFAULT_CAMPUS_CENTER}
-          pickupPin={DEFAULT_CAMPUS_CENTER}
-          dropoffPin={dropoffPin}
-          onSelectPin={setDropoffPin}
-          heightClass="h-56"
-        />
-
-        <p className="mt-2 text-xs text-slate-500 tabular-nums">
-          Drop-off pin: {dropoffPin.lat.toFixed(5)}, {dropoffPin.lng.toFixed(5)}
-        </p>
-      </div>
-
-      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-600">Pickup Landmark</label>
-          <input
-            value={pickupLabel}
-            onChange={(e) => setPickupLabel(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-900"
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-600">Hostel / Drop-off Landmark</label>
-          <input
-            value={dropoffLabel}
-            onChange={(e) => setDropoffLabel(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-900"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => setPaymentMode('ESCROW')}
-            className={`rounded-xl border p-3 text-left transition ${
-              paymentMode === 'ESCROW'
-                ? 'border-emerald-600 bg-emerald-50/70 text-emerald-950'
-                : 'border-slate-200 bg-white text-slate-700'
-            }`}
-          >
-            <div className="text-xs font-semibold">Escrow Protected</div>
-            <div className="mt-0.5 text-[11px] text-slate-500">Released via 4-digit OTP</div>
-          </button>
-          <button
-            type="button"
-            onClick={() => setPaymentMode('PAY_ON_DELIVERY')}
-            className={`rounded-xl border p-3 text-left transition ${
-              paymentMode === 'PAY_ON_DELIVERY'
-                ? 'border-slate-900 bg-slate-900 text-white'
-                : 'border-slate-200 bg-white text-slate-700'
-            }`}
-          >
-            <div className="text-xs font-semibold">Pay on Delivery</div>
-            <div className={`mt-0.5 text-[11px] ${paymentMode === 'PAY_ON_DELIVERY' ? 'text-slate-300' : 'text-slate-500'}`}>
-              Cash or transfer at drop-off
-            </div>
-          </button>
-        </div>
-
-        <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-sm">
-          <span className="text-slate-600">
-            {paymentMode === 'ESCROW' ? 'Delivery Fee (Escrow Protected)' : 'Delivery Fee (Pay on Delivery)'}
-          </span>
-          <span className="font-semibold text-slate-900 tabular-nums">
-            {formatMinorCurrency(deliveryFeeMinor, 'NGN')}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          className="w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800"
-        >
-          Ping Nearby Student Runners
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function QuickCheckoutPage() {
-  const { code } = useParams();
-  return (
-    <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-      <div className="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-        Shareable Drop-Off Link • {code}
-      </div>
-      <h1 className="text-lg font-semibold text-slate-900">Confirm Recipient Drop-Off Pin</h1>
-      <p className="text-sm text-slate-600">
-        Drop your exact hostel or faculty pin and get your 4-digit delivery OTP to receive your package safely.
-      </p>
-      <Link
-        to="/"
-        className="inline-block rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white"
-      >
-        Back to Campus Map
-      </Link>
-    </div>
-  );
-}
-
-function RunnerHubPage() {
-  const [online, setOnline] = useState(false);
-  const walletMinor = -30_000;
-  const debtLimitMinor = 250_000;
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div>
-          <div className="text-xs font-medium text-slate-500">Runner Dispatch Status</div>
-          <div className="text-base font-semibold text-slate-900">
-            {online ? 'Online — Receiving Campus Pings' : 'Offline — Lecture / Break'}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setOnline((prev) => !prev)}
-          className={`rounded-xl px-4 py-2 text-sm font-semibold text-white transition ${
-            online ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-slate-900 hover:bg-slate-800'
-          }`}
-        >
-          {online ? 'Go Offline' : 'Go Online'}
-        </button>
-      </div>
-
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-slate-500">Wallet / Cash-Commission Balance</span>
-          <span className="text-xs font-medium text-amber-700">
-            Debt Ceiling: {formatMinorCurrency(-debtLimitMinor, 'NGN')}
-          </span>
-        </div>
-        <div className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">
-          {formatMinorCurrency(walletMinor, 'NGN')}
-        </div>
-        <p className="mt-1 text-xs text-slate-500">
-          Prepaid/Escrow deliveries automatically offset cash commission owed.
-        </p>
-      </div>
-
-      <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-100/70 p-4">
-        <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-          Live Dispatch Offer Preview (FE-03)
-        </div>
-        <div className="mt-2 flex items-center justify-between">
-          <div>
-            <div className="text-sm font-semibold text-slate-900">Main Gate → Moremi Hall</div>
-            <div className="text-xs text-slate-500">Escrow Prepaid • Est. 7 min walk</div>
-          </div>
-          <div className="text-right">
-            <div className="text-sm font-bold text-emerald-700 tabular-nums">
-              +{formatMinorCurrency(80_000, 'NGN')}
-            </div>
-            <div className="text-[11px] text-slate-500">20s to accept</div>
-          </div>
-        </div>
-      </div>
-    </div>
   );
 }
 
 function AppShell() {
   const location = useLocation();
-  const isRunner = location.pathname.startsWith('/runner');
+  const session = useSession();
+  const [authOpen, setAuthOpen] = useState(false);
+
+  const isOrders = location.pathname.startsWith('/orders');
+  const isCourier = location.pathname.startsWith('/runner');
+  const isSend = !isOrders && !isCourier;
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-slate-50 pb-20">
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
+    <div className="mx-auto flex min-h-dvh max-w-[440px] flex-col border-x border-[var(--border)] bg-[var(--bg)]">
+      <header className="safe-top sticky top-0 z-20 flex items-center justify-between border-b border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur-sm">
         <Link to="/" className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-sm font-bold text-white">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--brand)] text-xs font-bold text-white">
             D
           </span>
-          <span className="text-sm font-bold tracking-tight text-slate-900">DIGIYAC</span>
+          <span className="text-sm font-bold tracking-tight text-[var(--ink)]">DIGIYAC</span>
         </Link>
-        <BackendStatusPill />
+
+        <div className="flex items-center gap-2">
+          <BackendStatusDot />
+          {session ? (
+            <button
+              type="button"
+              onClick={clearStoredSession}
+              title="Sign out"
+              className="pressable hover-surface rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)]"
+            >
+              {session.user.fullName.split(' ')[0]} · Out
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAuthOpen(true)}
+              className="pressable hover-brand rounded-full bg-[var(--brand)] px-3 py-1 text-[11px] font-semibold text-white"
+            >
+              Sign in
+            </button>
+          )}
+        </div>
       </header>
 
-      <main className="p-4">
+      <main className="flex-1 p-4 pb-24">
         <Routes>
-          <Route path="/" element={<StudentBookPage />} />
-          <Route path="/d/:code" element={<QuickCheckoutPage />} />
-          <Route path="/runner" element={<RunnerHubPage />} />
+          <Route path="/" element={<SendPackagePage onRequireAuth={() => setAuthOpen(true)} />} />
+          <Route path="/orders" element={<ActivityPage onRequireAuth={() => setAuthOpen(true)} />} />
+          <Route path="/d/:code" element={<TrackingPage />} />
+          <Route path="/runner" element={<CourierHubPage onRequireAuth={() => setAuthOpen(true)} />} />
         </Routes>
       </main>
 
-      <nav className="fixed bottom-0 left-1/2 z-20 grid w-full max-w-md -translate-x-1/2 grid-cols-2 border-t border-slate-200 bg-white">
+      <nav className="safe-bottom fixed bottom-0 left-1/2 z-20 grid w-full max-w-[440px] -translate-x-1/2 grid-cols-3 border-t border-[var(--border)] bg-[var(--bg)]">
         <Link
           to="/"
-          className={`py-3 text-center text-xs font-semibold ${
-            !isRunner ? 'text-slate-900' : 'text-slate-400'
+          className={`pressable py-3 text-center text-xs font-semibold ${
+            isSend ? 'text-[var(--brand)]' : 'text-[var(--ink-muted)]'
           }`}
         >
-          Send Package
+          Send
+        </Link>
+        <Link
+          to="/orders"
+          className={`pressable py-3 text-center text-xs font-semibold ${
+            isOrders ? 'text-[var(--brand)]' : 'text-[var(--ink-muted)]'
+          }`}
+        >
+          Activity
         </Link>
         <Link
           to="/runner"
-          className={`py-3 text-center text-xs font-semibold ${
-            isRunner ? 'text-emerald-700' : 'text-slate-400'
+          className={`pressable py-3 text-center text-xs font-semibold ${
+            isCourier ? 'text-[var(--brand)]' : 'text-[var(--ink-muted)]'
           }`}
         >
-          Runner Hustle
+          Courier
         </Link>
       </nav>
+
+      <AuthSheet open={authOpen} onClose={() => setAuthOpen(false)} />
     </div>
   );
 }
