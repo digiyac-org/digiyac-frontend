@@ -1,7 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
 import maplibregl from 'maplibre-gl';
-import { fetchApi, formatMinorCurrency } from '@digiyac/shared';
+import {
+  api,
+  CAMPUS_LANDMARKS,
+  clearStoredSession,
+  DEFAULT_CAMPUS_NAME,
+  formatMinorCurrency,
+  getStoredSession,
+  saveStoredSession,
+  subscribeSession,
+  type AuthTokenResponse,
+  type DeliveryOrderResponse,
+  type PlatformFinanceSnapshot,
+  type PublicTrackingResponse,
+} from '@digiyac/shared';
 
 const OSM_STYLE: maplibregl.StyleSpecification = {
   version: 8,
@@ -10,120 +23,345 @@ const OSM_STYLE: maplibregl.StyleSpecification = {
       type: 'raster',
       tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
       tileSize: 256,
-      attribution: '© OpenStreetMap contributors',
+      attribution: '© OpenStreetMap',
     },
   },
   layers: [{ id: 'osm-tiles', type: 'raster', source: 'osm' }],
 };
 
-function EagleViewRadarPage() {
+function useAdminSession(): AuthTokenResponse | null {
+  const [session, setSession] = useState<AuthTokenResponse | null>(() => getStoredSession());
+  useEffect(() => subscribeSession(() => setSession(getStoredSession())), []);
+  return session;
+}
+
+function OperationsRadarPage() {
+  const session = useAdminSession();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const [finance, setFinance] = useState<PlatformFinanceSnapshot | null>(null);
+  const [financeError, setFinanceError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function loadSummary() {
+    if (!session) return;
+    setLoading(true);
+    setFinanceError(null);
+    try {
+      const res = await api.wallets.systemSummary('NGN');
+      setFinance(res.data);
+    } catch (err) {
+      setFinanceError(err instanceof Error ? err.message : 'Unable to fetch platform summary');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadSummary();
+  }, [session?.user.id]);
 
   useEffect(() => {
     if (!mapContainerRef.current) return;
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
       style: OSM_STYLE,
-      center: [3.3967, 6.5179],
+      center: [3.3945, 6.5177],
       zoom: 15,
     });
     map.addControl(new maplibregl.NavigationControl(), 'top-right');
-    new maplibregl.Marker({ color: '#059669' }).setLngLat([3.3967, 6.5179]).addTo(map);
-    new maplibregl.Marker({ color: '#0284c7' }).setLngLat([3.3988, 6.5194]).addTo(map);
+    for (const lm of CAMPUS_LANDMARKS) {
+      new maplibregl.Marker({ color: '#3544b8' })
+        .setLngLat([lm.coords.lng, lm.coords.lat])
+        .setPopup(new maplibregl.Popup({ offset: 16 }).setText(`${lm.name} (${lm.zone})`))
+        .addTo(map);
+    }
     return () => map.remove();
   }, []);
 
-  const kpis = [
-    { label: 'Escrow Held', value: formatMinorCurrency(4_250_000, 'NGN') },
-    { label: 'Platform Profit Today', value: formatMinorCurrency(840_000, 'NGN') },
-    { label: 'Online Runners', value: '18' },
-    { label: 'Unassigned > 90s', value: '0' },
-  ];
-
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">Eagle-View Live Campus Radar</h1>
-        <p className="text-sm text-slate-500">Real-time runner positions, active escrow trips, and stuck-order alerts.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-[var(--ink)]">Live Campus Operations Radar</h1>
+          <p className="text-sm text-[var(--ink-muted)]">
+            Escrow liability, platform commission revenue, and active campus landmarks.
+          </p>
+        </div>
+        {session && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void loadSummary()}
+            className="pressable hover-surface rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-xs font-semibold text-[var(--ink)]"
+          >
+            {loading ? 'Refreshing...' : 'Refresh ledger'}
+          </button>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {kpis.map((kpi) => (
-          <div key={kpi.label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-            <div className="text-xs font-medium text-slate-500">{kpi.label}</div>
-            <div className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">{kpi.value}</div>
+      {!session && (
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-xs text-[var(--ink-muted)]">
+          Sign in with an <strong className="text-[var(--ink)]">ADMIN</strong> or{' '}
+          <strong className="text-[var(--ink)]">SUPER_ADMIN</strong> account in the sidebar to view live ledger totals.
+        </div>
+      )}
+
+      {financeError && (
+        <div role="alert" className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-tint)] px-4 py-3 text-xs font-medium text-[var(--danger)]">
+          {financeError}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4">
+          <div className="text-xs font-medium text-[var(--ink-muted)]">Escrow Liability Held</div>
+          <div className="mt-1 text-2xl font-bold text-[var(--ink)] tabular-nums">
+            {finance ? formatMinorCurrency(finance.escrowHeldMinor, finance.currency) : '₦0.00'}
           </div>
-        ))}
+        </div>
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4">
+          <div className="text-xs font-medium text-[var(--ink-muted)]">Net Platform Revenue</div>
+          <div className="mt-1 text-2xl font-bold text-[var(--ok)] tabular-nums">
+            {finance ? formatMinorCurrency(finance.platformRevenueMinor, finance.currency) : '₦0.00'}
+          </div>
+        </div>
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4">
+          <div className="text-xs font-medium text-[var(--ink-muted)]">Gateway Clearing</div>
+          <div className="mt-1 text-2xl font-bold text-[var(--ink)] tabular-nums">
+            {finance ? formatMinorCurrency(finance.gatewayClearingMinor, finance.currency) : '₦0.00'}
+          </div>
+        </div>
       </div>
 
       <div
         ref={mapContainerRef}
-        className="h-[440px] w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100"
+        className="h-[440px] w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]"
       />
     </div>
   );
 }
 
-function RunnerKycPage() {
+function OrderInspectorPage() {
+  const [query, setQuery] = useState('');
+  const [order, setOrder] = useState<DeliveryOrderResponse | null>(null);
+  const [publicTrack, setPublicTrack] = useState<PublicTrackingResponse | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleLookup(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = query.trim();
+    if (!trimmed) return;
+    setBusy(true);
+    setError(null);
+    setOrder(null);
+    setPublicTrack(null);
+
+    try {
+      if (trimmed.toUpperCase().startsWith('DGY-')) {
+        const res = await api.deliveries.track(trimmed);
+        setPublicTrack(res.data);
+      } else {
+        const res = await api.deliveries.getById(trimmed);
+        setOrder(res.data);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Order lookup failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmEscrow(orderId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.deliveries.confirmEscrow(orderId);
+      setOrder(res.data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to confirm escrow');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCancel(orderId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.deliveries.cancel(orderId);
+      setOrder(res.data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to cancel order');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-xl font-bold text-[var(--ink)]">Order &amp; Escrow Inspector</h1>
+        <p className="text-sm text-[var(--ink-muted)]">
+          Look up any delivery by Tracking Code (DGY-XXXXXX) or Order UUID to inspect status or confirm escrow.
+        </p>
+      </div>
+
+      <form onSubmit={handleLookup} className="flex gap-2">
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="DGY-XXXXXX or order UUID"
+          className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-sm text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+        />
+        <button
+          type="submit"
+          disabled={busy}
+          className="pressable hover-brand rounded-xl bg-[var(--brand)] px-4 py-2 text-xs font-semibold text-white"
+        >
+          {busy ? 'Searching...' : 'Inspect order'}
+        </button>
+      </form>
+
+      {error && (
+        <div role="alert" className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-tint)] px-4 py-3 text-xs font-medium text-[var(--danger)]">
+          {error}
+        </div>
+      )}
+
+      {order && (
+        <div className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-base font-bold text-[var(--ink)]">{order.trackingCode}</div>
+              <div className="text-xs text-[var(--ink-muted)]">
+                {order.pickupLabel} to {order.dropoffLabel}
+              </div>
+            </div>
+            <span className="rounded-full bg-[var(--brand-tint)] px-3 py-1 text-xs font-semibold text-[var(--brand)]">
+              {order.status}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 border-t border-[var(--border)] pt-3 text-xs">
+            <div>
+              <span className="text-[var(--ink-muted)]">Recipient:</span>{' '}
+              <span className="font-medium text-[var(--ink)]">{order.receiverName}</span>
+            </div>
+            <div>
+              <span className="text-[var(--ink-muted)]">Delivery Fee:</span>{' '}
+              <span className="font-semibold text-[var(--ink)] tabular-nums">
+                {formatMinorCurrency(order.deliveryFeeMinor, order.currency)}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex gap-2 border-t border-[var(--border)] pt-3">
+            {order.status === 'AWAITING_PAYMENT' && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleConfirmEscrow(order.id)}
+                className="pressable hover-brand rounded-xl bg-[var(--brand)] px-4 py-2 text-xs font-semibold text-white"
+              >
+                Confirm escrow payment
+              </button>
+            )}
+            {(order.status === 'AWAITING_PAYMENT' || order.status === 'SEARCHING_RUNNER') && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleCancel(order.id)}
+                className="pressable rounded-xl border border-[var(--border)] px-4 py-2 text-xs font-semibold text-[var(--ink)]"
+              >
+                Cancel order
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {publicTrack && (
+        <div className="space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-5 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-base font-bold text-[var(--ink)]">{publicTrack.trackingCode}</span>
+            <span className="rounded-full bg-[var(--brand-tint)] px-3 py-1 font-semibold text-[var(--brand)]">
+              {publicTrack.status}
+            </span>
+          </div>
+          <div className="text-[var(--ink-muted)]">
+            {publicTrack.pickupLabel} to {publicTrack.dropoffLabel}
+          </div>
+          <div className="font-semibold text-[var(--ink)] tabular-nums">
+            Fee: {formatMinorCurrency(publicTrack.deliveryFeeMinor, publicTrack.currency)} ({publicTrack.paymentMode})
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CourierKycQueuePage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Runner KYC Verification Queue</h1>
-        <p className="text-sm text-slate-500">
-          Inspect Student ID / Admission Letter, live camera selfie, and Paystack bank name-match before approval.
+        <h1 className="text-xl font-bold text-[var(--ink)]">Courier KYC Verification Queue</h1>
+        <p className="text-sm text-[var(--ink-muted)]">
+          Inspect student ID documents, live selfies, and bank account hashes before approving campus couriers.
         </p>
       </div>
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
-        Connects to <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">BE-02</code> KYC endpoints once
-        implemented.
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 text-xs text-[var(--ink-muted)]">
+        Couriers submit KYC via <code className="rounded bg-[var(--surface-2)] px-1.5 py-0.5">POST /api/v1/runners/kyc</code>.
+        Admin approval queue endpoints will bind directly into this table once the <code className="rounded bg-[var(--surface-2)] px-1.5 py-0.5">admin</code> module ships.
       </div>
     </div>
   );
 }
 
-function CampusesSurgePage() {
+function CampusesPricingPage() {
   const [surgeActive, setSurgeActive] = useState(false);
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Campuses, Pricing &amp; Surge</h1>
-          <p className="text-sm text-slate-500">Configure base fees, commission bps, debt ceilings, and rain surge.</p>
+          <h1 className="text-xl font-bold text-[var(--ink)]">Campuses, Landmarks &amp; Surge</h1>
+          <p className="text-sm text-[var(--ink-muted)]">
+            Base delivery fees, platform commission bps, and demand surge multipliers.
+          </p>
         </div>
         <button
           type="button"
           onClick={() => setSurgeActive((prev) => !prev)}
-          className={`rounded-xl px-4 py-2 text-sm font-semibold text-white transition ${surgeActive ? 'bg-amber-600 hover:bg-amber-700' : 'bg-slate-900 hover:bg-slate-800'
-            }`}
+          className={`pressable rounded-xl px-4 py-2 text-xs font-semibold text-white ${
+            surgeActive ? 'bg-[var(--warn)]' : 'bg-[var(--brand)]'
+          }`}
         >
           {surgeActive ? 'Rain Surge Active (1.40x)' : 'Enable 1.40x Rain Surge'}
         </button>
       </div>
-      <div className="rounded-2xl border border-slate-200 bg-white p-5">
-        <div className="flex items-center justify-between text-sm">
-          <span className="font-semibold text-slate-900">Campus #1 (Default)</span>
-          <span className="text-slate-600 tabular-nums">
-            Base: {formatMinorCurrency(50_000, 'NGN')} • Commission: 20.00% • Multiplier:{' '}
-            {surgeActive ? '1.40x' : '1.00x'}
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-}
 
-function DisputesPage() {
-  return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">Escrow Disputes &amp; Cash-Debt Monitor</h1>
-        <p className="text-sm text-slate-500">
-          Review pickup photo proof, 4-digit OTP logs, and execute 1-click Escrow Release or Sender Refund.
-        </p>
-      </div>
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
-        No active disputes. Runners breaching the cash-commission debt ceiling appear here automatically.
+      <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)]">
+        <table className="w-full text-left text-xs">
+          <thead className="border-b border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]">
+            <tr>
+              <th className="px-4 py-2.5 font-semibold">Campus</th>
+              <th className="px-4 py-2.5 font-semibold">Base Fee</th>
+              <th className="px-4 py-2.5 font-semibold">Commission</th>
+              <th className="px-4 py-2.5 font-semibold">Debt Limit</th>
+              <th className="px-4 py-2.5 font-semibold">Multiplier</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="text-[var(--ink)] tabular-nums">
+              <td className="px-4 py-3 font-semibold">{DEFAULT_CAMPUS_NAME}</td>
+              <td className="px-4 py-3">{formatMinorCurrency(50_000, 'NGN')}</td>
+              <td className="px-4 py-3">20.00%</td>
+              <td className="px-4 py-3">{formatMinorCurrency(250_000, 'NGN')}</td>
+              <td className="px-4 py-3">{surgeActive ? '1.40x' : '1.00x'}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   );
@@ -131,59 +369,123 @@ function DisputesPage() {
 
 function AdminLayout() {
   const location = useLocation();
+  const session = useAdminSession();
   const [apiUp, setApiUp] = useState<boolean | null>(null);
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchApi<{ status: string }>('/api/v1/system/ping')
+    api.system
+      .ping()
       .then(() => setApiUp(true))
       .catch(() => setApiUp(false));
   }, []);
 
+  async function handleLogin(e: FormEvent) {
+    e.preventDefault();
+    setAuthError(null);
+    try {
+      const res = await api.auth.login({ identifier, password });
+      if (res.data) {
+        saveStoredSession(res.data);
+        setPassword('');
+      }
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Sign in failed');
+    }
+  }
+
   const navItems = [
-    { path: '/', label: 'Eagle-View Radar' },
-    { path: '/kyc', label: 'Runner KYC Queue' },
+    { path: '/', label: 'Operations Radar' },
+    { path: '/disputes', label: 'Order Inspector' },
+    { path: '/kyc', label: 'Courier KYC Queue' },
     { path: '/campuses', label: 'Campuses & Surge' },
-    { path: '/disputes', label: 'Escrow & Disputes' },
   ];
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <aside className="w-64 shrink-0 border-r border-slate-200 bg-white p-5">
-        <div className="mb-6 flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-sm font-bold text-white">
-            D
-          </span>
-          <div>
-            <div className="text-sm font-bold text-slate-900">DIGIYAC Admin</div>
-            <div className="text-[11px] text-slate-500">
-              {apiUp === true ? 'Java Core Connected' : apiUp === false ? 'Java Core Offline' : 'Connecting...'}
+    <div className="flex min-h-screen bg-[var(--bg)]">
+      <aside className="flex w-64 shrink-0 flex-col justify-between border-r border-[var(--border)] bg-[var(--surface)] p-5">
+        <div>
+          <div className="mb-6 flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--brand)] text-sm font-bold text-white">
+              D
+            </span>
+            <div>
+              <div className="text-sm font-bold text-[var(--ink)]">DIGIYAC Admin</div>
+              <div className="text-[11px] text-[var(--ink-muted)]">
+                {apiUp === true ? 'Java Core Live' : apiUp === false ? 'Java Core Offline' : 'Connecting...'}
+              </div>
             </div>
           </div>
+
+          <nav className="space-y-1">
+            {navItems.map((item) => {
+              const active = location.pathname === item.path;
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  className={`pressable block rounded-xl px-3 py-2 text-xs font-semibold ${
+                    active ? 'bg-[var(--brand)] text-white' : 'text-[var(--ink-muted)] hover-surface'
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
         </div>
 
-        <nav className="space-y-1">
-          {navItems.map((item) => {
-            const active = location.pathname === item.path;
-            return (
-              <Link
-                key={item.path}
-                to={item.path}
-                className={`block rounded-xl px-3 py-2 text-sm font-medium transition ${active ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
+        <div className="border-t border-[var(--border)] pt-4">
+          {session ? (
+            <div className="space-y-2 text-xs">
+              <div className="font-semibold text-[var(--ink)]">{session.user.fullName}</div>
+              <div className="text-[11px] text-[var(--ink-muted)]">{session.user.role}</div>
+              <button
+                type="button"
+                onClick={clearStoredSession}
+                className="pressable hover-surface w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-1.5 text-xs font-semibold text-[var(--ink)]"
               >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
+                Sign out
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleLogin} className="space-y-2">
+              <div className="text-xs font-semibold text-[var(--ink)]">Admin Sign In</div>
+              <input
+                required
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="Email or phone"
+                className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+              />
+              <input
+                required
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password"
+                className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+              />
+              {authError && <div className="text-[11px] text-[var(--danger)]">{authError}</div>}
+              <button
+                type="submit"
+                className="pressable hover-brand w-full rounded-lg bg-[var(--brand)] py-1.5 text-xs font-semibold text-white"
+              >
+                Sign in
+              </button>
+            </form>
+          )}
+        </div>
       </aside>
 
       <main className="flex-1 p-8">
         <Routes>
-          <Route path="/" element={<EagleViewRadarPage />} />
-          <Route path="/kyc" element={<RunnerKycPage />} />
-          <Route path="/campuses" element={<CampusesSurgePage />} />
-          <Route path="/disputes" element={<DisputesPage />} />
+          <Route path="/" element={<OperationsRadarPage />} />
+          <Route path="/disputes" element={<OrderInspectorPage />} />
+          <Route path="/kyc" element={<CourierKycQueuePage />} />
+          <Route path="/campuses" element={<CampusesPricingPage />} />
         </Routes>
       </main>
     </div>
