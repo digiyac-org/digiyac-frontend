@@ -1,0 +1,147 @@
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { api, formatMinorCurrency, type OrderStatus, type PublicTrackingResponse } from '@digiyac/shared';
+import { CampusMap } from '../components/CampusMap';
+import { OrderStatusBadge } from '../components/StatusBadge';
+
+const STEPS: { status: OrderStatus; label: string }[] = [
+  { status: 'SEARCHING_RUNNER', label: 'Finding courier' },
+  { status: 'ASSIGNED', label: 'Courier assigned' },
+  { status: 'ARRIVED_PICKUP', label: 'At pickup' },
+  { status: 'IN_TRANSIT', label: 'On the way' },
+  { status: 'DELIVERED', label: 'Delivered' },
+];
+
+export function TrackingPage() {
+  const { code = '' } = useParams();
+  const [tracking, setTracking] = useState<PublicTrackingResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      if (!code) return;
+      try {
+        const res = await api.deliveries.track(code);
+        if (!cancelled && res.data) {
+          setTracking(res.data);
+          setError(null);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Tracking code not found');
+        }
+      }
+    }
+
+    void load();
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void load();
+      }
+    }, 10_000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(poll);
+    };
+  }, [code]);
+
+  useEffect(() => {
+    if (!tracking?.waitingTimerStartedAt || tracking.deliveredAt) return;
+    const tick = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(tick);
+  }, [tracking?.waitingTimerStartedAt, tracking?.deliveredAt]);
+
+  if (error) {
+    return (
+      <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+        <h1 className="text-base font-semibold text-[var(--ink)]">Tracking code unavailable</h1>
+        <p className="text-xs text-[var(--danger)]">{error}</p>
+        <Link
+          to="/"
+          className="pressable hover-brand inline-block rounded-xl bg-[var(--brand)] px-4 py-2 text-xs font-semibold text-white"
+        >
+          Back to campus map
+        </Link>
+      </div>
+    );
+  }
+
+  if (!tracking) {
+    return (
+      <div className="space-y-3">
+        <div className="h-52 animate-pulse rounded-xl border border-[var(--border)] bg-[var(--surface)]" />
+        <div className="h-32 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface)]" />
+      </div>
+    );
+  }
+
+  const currentIdx = STEPS.findIndex((s) => s.status === tracking.status);
+  const waitingSeconds = tracking.waitingTimerStartedAt
+    ? Math.max(0, Math.floor((nowMs - new Date(tracking.waitingTimerStartedAt).getTime()) / 1000))
+    : null;
+
+  return (
+    <div className="space-y-3">
+      <CampusMap
+        center={{ lat: tracking.dropoffLat, lng: tracking.dropoffLng }}
+        pickupPin={{ lat: tracking.pickupLat, lng: tracking.pickupLng }}
+        dropoffPin={{ lat: tracking.dropoffLat, lng: tracking.dropoffLng }}
+        heightClass="h-52"
+      />
+
+      <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-xs font-medium text-[var(--ink-muted)]">Tracking Code</div>
+            <h1 className="text-lg font-bold text-[var(--ink)]">{tracking.trackingCode}</h1>
+          </div>
+          <OrderStatusBadge status={tracking.status} />
+        </div>
+
+        <div className="text-xs text-[var(--ink-muted)]">
+          {tracking.pickupLabel} to {tracking.dropoffLabel}
+        </div>
+
+        {waitingSeconds !== null && !tracking.deliveredAt && (
+          <div className="rounded-xl border border-[var(--warn)]/30 bg-[var(--warn-tint)] px-3 py-2.5 text-xs">
+            <div className="font-semibold text-[var(--warn)]">Courier is waiting at drop-off gate</div>
+            <div className="mt-0.5 text-[var(--ink)] tabular-nums">
+              Elapsed wait time: {Math.floor(waitingSeconds / 60)}m {String(waitingSeconds % 60).padStart(2, '0')}s
+            </div>
+          </div>
+        )}
+
+        <ol className="space-y-2 border-t border-[var(--border)] pt-3">
+          {STEPS.map((step, idx) => {
+            const done = currentIdx >= idx;
+            return (
+              <li key={step.status} className="flex items-center gap-2.5 text-xs">
+                <span
+                  className={`h-2.5 w-2.5 rounded-full ${
+                    done ? 'bg-[var(--brand)]' : 'bg-[var(--border)]'
+                  }`}
+                />
+                <span className={done ? 'font-semibold text-[var(--ink)]' : 'text-[var(--ink-muted)]'}>
+                  {step.label}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+
+        <div className="flex items-center justify-between border-t border-[var(--border)] pt-3 text-xs">
+          <span className="text-[var(--ink-muted)]">
+            {tracking.paymentMode === 'ESCROW' ? 'Escrow Protected Fee' : 'Pay on Delivery Fee'}
+          </span>
+          <span className="font-semibold text-[var(--ink)] tabular-nums">
+            {formatMinorCurrency(tracking.deliveryFeeMinor, tracking.currency)}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}

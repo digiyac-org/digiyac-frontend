@@ -6,6 +6,7 @@ interface CampusMapProps {
   center: Coordinates;
   pickupPin?: Coordinates;
   dropoffPin?: Coordinates;
+  activeMode?: 'pickup' | 'dropoff';
   onSelectPin?: (coords: Coordinates) => void;
   heightClass?: string;
 }
@@ -17,7 +18,7 @@ const OSM_STYLE: maplibregl.StyleSpecification = {
       type: 'raster',
       tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
       tileSize: 256,
-      attribution: '© OpenStreetMap contributors',
+      attribution: '© OpenStreetMap',
     },
   },
   layers: [
@@ -29,10 +30,29 @@ const OSM_STYLE: maplibregl.StyleSpecification = {
   ],
 };
 
+function createPinElement(letter: 'A' | 'B', bg: string): HTMLDivElement {
+  const el = document.createElement('div');
+  el.style.width = '28px';
+  el.style.height = '28px';
+  el.style.borderRadius = '9999px';
+  el.style.backgroundColor = bg;
+  el.style.color = '#ffffff';
+  el.style.fontWeight = '700';
+  el.style.fontSize = '12px';
+  el.style.display = 'flex';
+  el.style.alignItems = 'center';
+  el.style.justifyContent = 'center';
+  el.style.border = '2px solid #ffffff';
+  el.style.boxShadow = '0 2px 6px rgba(15, 23, 42, 0.28)';
+  el.textContent = letter;
+  return el;
+}
+
 export function CampusMap({
   center,
   pickupPin,
   dropoffPin,
+  activeMode = 'dropoff',
   onSelectPin,
   heightClass = 'h-64',
 }: CampusMapProps) {
@@ -40,6 +60,8 @@ export function CampusMap({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const pickupMarkerRef = useRef<maplibregl.Marker | null>(null);
   const dropoffMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const onSelectPinRef = useRef(onSelectPin);
+  onSelectPinRef.current = onSelectPin;
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -53,11 +75,30 @@ export function CampusMap({
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 
-    if (onSelectPin) {
-      map.on('click', (event) => {
-        onSelectPin({ lat: event.lngLat.lat, lng: event.lngLat.lng });
+    map.on('load', () => {
+      map.addSource('route-line', {
+        type: 'geojson',
+        data: {
+          type: 'Feature',
+          properties: {},
+          geometry: { type: 'LineString', coordinates: [] },
+        },
       });
-    }
+      map.addLayer({
+        id: 'route-line-layer',
+        type: 'line',
+        source: 'route-line',
+        paint: {
+          'line-color': '#3544b8',
+          'line-width': 3,
+          'line-dasharray': [2, 2],
+        },
+      });
+    });
+
+    map.on('click', (event) => {
+      onSelectPinRef.current?.({ lat: event.lngLat.lat, lng: event.lngLat.lng });
+    });
 
     mapRef.current = map;
 
@@ -73,23 +114,52 @@ export function CampusMap({
 
     pickupMarkerRef.current?.remove();
     if (pickupPin) {
-      pickupMarkerRef.current = new maplibregl.Marker({ color: '#0f172a' })
+      pickupMarkerRef.current = new maplibregl.Marker({
+        element: createPinElement('A', '#181c28'),
+      })
         .setLngLat([pickupPin.lng, pickupPin.lat])
         .addTo(map);
     }
 
     dropoffMarkerRef.current?.remove();
     if (dropoffPin) {
-      dropoffMarkerRef.current = new maplibregl.Marker({ color: '#059669' })
+      dropoffMarkerRef.current = new maplibregl.Marker({
+        element: createPinElement('B', '#3544b8'),
+      })
         .setLngLat([dropoffPin.lng, dropoffPin.lat])
         .addTo(map);
     }
+
+    const source = map.getSource('route-line') as maplibregl.GeoJSONSource | undefined;
+    if (source && pickupPin && dropoffPin) {
+      source.setData({
+        type: 'Feature',
+        properties: {},
+        geometry: {
+          type: 'LineString',
+          coordinates: [
+            [pickupPin.lng, pickupPin.lat],
+            [dropoffPin.lng, dropoffPin.lat],
+          ],
+        },
+      });
+    }
   }, [pickupPin, dropoffPin]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const focus = activeMode === 'pickup' ? pickupPin : dropoffPin;
+    if (focus) {
+      map.easeTo({ center: [focus.lng, focus.lat], duration: 300 });
+    }
+  }, [activeMode]);
 
   return (
     <div
       ref={containerRef}
-      className={`w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 ${heightClass}`}
+      aria-label="Interactive campus map"
+      className={`w-full overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] ${heightClass}`}
     />
   );
 }
