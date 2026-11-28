@@ -36,6 +36,10 @@ pnpm install
 
 ### 2. Run Applications Locally
 ```bash
+# Both apps in parallel (PWA on :3000 + Super Admin on :3001)
+pnpm dev
+
+# Or run individually:
 # Student & Courier PWA (http://localhost:3000)
 pnpm dev:pwa
 
