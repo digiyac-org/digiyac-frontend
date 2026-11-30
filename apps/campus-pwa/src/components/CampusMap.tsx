@@ -89,7 +89,7 @@ export function CampusMap({
         type: 'line',
         source: 'route-line',
         paint: {
-          'line-color': '#111111',
+          'line-color': '#4c6b22',
           'line-width': 3,
           'line-dasharray': [2, 2],
         },
@@ -122,7 +122,7 @@ export function CampusMap({
     pickupMarkerRef.current?.remove();
     if (pickupPin) {
       pickupMarkerRef.current = new maplibregl.Marker({
-        element: createPinElement('A', '#000000', '#ffffff', '#ffffff'),
+        element: createPinElement('A', '#141414', '#ffffff', '#ffffff'),
       })
         .setLngLat([pickupPin.lng, pickupPin.lat])
         .addTo(map);
@@ -131,7 +131,7 @@ export function CampusMap({
     dropoffMarkerRef.current?.remove();
     if (dropoffPin) {
       dropoffMarkerRef.current = new maplibregl.Marker({
-        element: createPinElement('B', '#ffffff', '#000000', '#000000'),
+        element: createPinElement('B', '#4c6b22', '#ffffff', '#ffffff'),
       })
         .setLngLat([dropoffPin.lng, dropoffPin.lat])
         .addTo(map);

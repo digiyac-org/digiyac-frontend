@@ -227,7 +227,7 @@ function OrderInspectorPage() {
         <button
           type="submit"
           disabled={busy}
-          className="pressable hover-cta min-h-10 rounded-full bg-white px-5 py-2 text-xs font-bold text-black"
+          className="pressable hover-cta min-h-10 rounded-full bg-[var(--cta-bg)] px-5 py-2 text-xs font-bold text-white"
         >
           {busy ? 'Searching...' : 'Inspect order'}
         </button>
@@ -272,7 +272,7 @@ function OrderInspectorPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleConfirmEscrow(order.id)}
-                className="pressable hover-cta rounded-full bg-white px-4 py-2 text-xs font-bold text-black"
+                className="pressable hover-cta rounded-full bg-[var(--cta-bg)] px-4 py-2 text-xs font-bold text-white"
               >
                 Confirm escrow payment
               </button>
@@ -344,7 +344,7 @@ function CampusesPricingPage() {
           type="button"
           onClick={() => setSurgeActive((prev) => !prev)}
           className={`pressable rounded-full px-4 py-2 text-xs font-bold ${
-            surgeActive ? 'bg-[var(--warn)] text-black' : 'bg-white text-black hover-cta'
+            surgeActive ? 'bg-[var(--warn)] text-white' : 'bg-[var(--cta-bg)] text-white hover-cta'
           }`}
         >
           {surgeActive ? 'Rain Surge Active (1.40x)' : 'Enable 1.40x Rain Surge'}
@@ -424,7 +424,7 @@ function AdminLayout() {
       <div>
         <div className="mb-6 flex items-center justify-between gap-2.5">
           <div>
-            <div className="font-display text-base font-extrabold tracking-tight text-white">DIGIYAC Admin</div>
+            <div className="font-display text-base font-extrabold tracking-tight text-[var(--ink)]">DIGIYAC Admin</div>
             <div className="text-[11px] text-[var(--ink-muted)]">Operations &amp; Ledger</div>
           </div>
           <button
@@ -444,7 +444,7 @@ function AdminLayout() {
                 key={item.path}
                 to={item.path}
                 className={`pressable block rounded-xl px-3 py-2.5 text-xs font-bold ${
-                  active ? 'bg-white text-black' : 'text-[var(--ink-muted)] hover-surface'
+                  active ? 'bg-[var(--cta-bg)] text-white' : 'text-[var(--ink-muted)] hover-surface'
                 }`}
               >
                 {item.label}
@@ -488,7 +488,7 @@ function AdminLayout() {
             {authError && <div className="text-[11px] text-[var(--danger)]">{authError}</div>}
             <button
               type="submit"
-              className="pressable hover-cta w-full rounded-full bg-white py-2 text-xs font-bold text-black"
+              className="pressable hover-cta w-full rounded-full bg-[var(--cta-bg)] py-2 text-xs font-bold text-white"
             >
               Sign in
             </button>
@@ -502,7 +502,7 @@ function AdminLayout() {
     <div className="flex min-h-dvh flex-col bg-[var(--bg)] lg:flex-row">
       <header className="safe-top sticky top-0 z-20 flex items-center justify-between border-b border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur-sm lg:hidden">
         <div>
-          <div className="font-display text-base font-extrabold tracking-tight text-white">DIGIYAC Admin</div>
+          <div className="font-display text-base font-extrabold tracking-tight text-[var(--ink)]">DIGIYAC Admin</div>
           <div className="text-[11px] text-[var(--ink-muted)]">Operations &amp; Ledger</div>
         </div>
         <button

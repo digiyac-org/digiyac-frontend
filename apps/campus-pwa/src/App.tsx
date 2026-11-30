@@ -28,34 +28,40 @@ function AppShell() {
 
   return (
     <div className="safe-x flex min-h-dvh flex-col bg-[var(--bg)] text-[var(--ink)]">
-      <header className="safe-top sticky top-0 z-30 border-b border-[var(--border)] bg-black/95 backdrop-blur-md">
+      <header className="safe-top sticky top-0 z-30 border-b border-[var(--border)] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-5">
+          <div className="flex items-center gap-6">
             <Link to="/" aria-label="DIGIYAC home">
               <BrandLogo />
             </Link>
 
-            <nav aria-label="Primary navigation" className="hidden items-center gap-2 md:flex">
+            <nav aria-label="Primary navigation" className="hidden items-center gap-1.5 md:flex">
               <Link
                 to="/send"
-                className={`pressable rounded-full px-4 py-2 text-sm font-medium transition-colors ${
-                  isSend ? 'bg-[var(--surface-2)] text-white' : 'bg-[var(--surface)] text-white/90 hover-surface'
+                className={`pressable rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
+                  isSend
+                    ? 'bg-[var(--surface)] text-[var(--ink)]'
+                    : 'text-[var(--ink-muted)] hover-surface hover:text-[var(--ink)]'
                 }`}
               >
                 Send
               </Link>
               <Link
                 to="/orders"
-                className={`pressable rounded-full px-4 py-2 text-sm font-medium transition-colors ${
-                  isOrders ? 'bg-[var(--surface-2)] text-white' : 'bg-[var(--surface)] text-white/90 hover-surface'
+                className={`pressable rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
+                  isOrders
+                    ? 'bg-[var(--surface)] text-[var(--ink)]'
+                    : 'text-[var(--ink-muted)] hover-surface hover:text-[var(--ink)]'
                 }`}
               >
                 Activity
               </Link>
               <Link
                 to="/runner"
-                className={`pressable rounded-full px-4 py-2 text-sm font-medium transition-colors ${
-                  isCourier ? 'bg-[var(--surface-2)] text-white' : 'bg-[var(--surface)] text-white/90 hover-surface'
+                className={`pressable rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
+                  isCourier
+                    ? 'bg-[var(--surface)] text-[var(--ink)]'
+                    : 'text-[var(--ink-muted)] hover-surface hover:text-[var(--ink)]'
                 }`}
               >
                 Courier
@@ -66,13 +72,13 @@ function AppShell() {
           <div className="flex items-center gap-2.5">
             {session ? (
               <>
-                <span className="hidden rounded-full bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold text-white sm:inline-flex">
+                <span className="hidden rounded-full bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold text-[var(--ink)] sm:inline-flex">
                   {session.user.fullName.split(' ')[0]}
                 </span>
                 <button
                   type="button"
                   onClick={clearStoredSession}
-                  className="pressable hover-cta inline-flex min-h-10 items-center rounded-full bg-white px-4 py-2 text-xs font-bold text-black"
+                  className="pressable hover-cta inline-flex min-h-10 items-center rounded-full bg-[var(--cta-bg)] px-4 py-2 text-xs font-bold text-white"
                 >
                   Log out
                 </button>
@@ -82,14 +88,14 @@ function AppShell() {
                 <button
                   type="button"
                   onClick={() => openAuth('login')}
-                  className="pressable hover-surface inline-flex min-h-10 items-center rounded-full bg-[var(--surface)] px-4 py-2 text-sm font-semibold text-white"
+                  className="pressable hover-surface inline-flex min-h-10 items-center rounded-full bg-[var(--surface)] px-4 py-2 text-sm font-semibold text-[var(--ink)]"
                 >
                   Log in
                 </button>
                 <button
                   type="button"
                   onClick={() => openAuth('register')}
-                  className="pressable hover-cta inline-flex min-h-10 items-center rounded-full bg-white px-4 py-2 text-sm font-bold text-black"
+                  className="pressable hover-cta inline-flex min-h-10 items-center rounded-full bg-[var(--cta-bg)] px-5 py-2 text-sm font-bold text-white"
                 >
                   Sign up
                 </button>
@@ -109,7 +115,7 @@ function AppShell() {
         </Routes>
       </main>
 
-      <footer className="hidden border-t border-[var(--border)] bg-black py-12 md:block">
+      <footer className="hidden border-t border-[var(--border)] bg-white py-12 md:block">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
           <div className="space-y-1.5">
             <BrandLogo subtitle="University of Lagos · Akoka Campus" />
@@ -118,13 +124,13 @@ function AppShell() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-6 text-xs font-semibold text-[var(--ink-muted)]">
-            <Link to="/send" className="hover:text-white">
+            <Link to="/send" className="hover:text-[var(--ink)]">
               Send Package
             </Link>
-            <Link to="/orders" className="hover:text-white">
+            <Link to="/orders" className="hover:text-[var(--ink)]">
               Activity
             </Link>
-            <Link to="/runner" className="hover:text-white">
+            <Link to="/runner" className="hover:text-[var(--ink)]">
               Courier Hub
             </Link>
           </div>
@@ -133,12 +139,12 @@ function AppShell() {
 
       <nav
         aria-label="Mobile navigation"
-        className="safe-bottom fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-[var(--border)] bg-black/95 backdrop-blur-md md:hidden"
+        className="safe-bottom fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-[var(--border)] bg-white/95 backdrop-blur-md md:hidden"
       >
         <Link
           to="/"
           className={`pressable flex min-h-12 items-center justify-center text-xs font-semibold ${
-            isHome ? 'text-white' : 'text-[var(--ink-muted)]'
+            isHome ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)]'
           }`}
         >
           Home
@@ -146,7 +152,7 @@ function AppShell() {
         <Link
           to="/send"
           className={`pressable flex min-h-12 items-center justify-center text-xs font-semibold ${
-            isSend ? 'text-white' : 'text-[var(--ink-muted)]'
+            isSend ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)]'
           }`}
         >
           Send
@@ -154,7 +160,7 @@ function AppShell() {
         <Link
           to="/orders"
           className={`pressable flex min-h-12 items-center justify-center text-xs font-semibold ${
-            isOrders ? 'text-white' : 'text-[var(--ink-muted)]'
+            isOrders ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)]'
           }`}
         >
           Activity
@@ -162,7 +168,7 @@ function AppShell() {
         <Link
           to="/runner"
           className={`pressable flex min-h-12 items-center justify-center text-xs font-semibold ${
-            isCourier ? 'text-white' : 'text-[var(--ink-muted)]'
+            isCourier ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)]'
           }`}
         >
           Courier

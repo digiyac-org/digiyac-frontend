@@ -81,7 +81,7 @@ export function AuthSheet({ open, initialMode = 'login', onClose, onAuthenticate
       onClick={onClose}
     >
       <div
-        className="sheet-enter safe-bottom w-full max-w-[440px] rounded-t-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:rounded-2xl sm:p-6"
+        className="sheet-enter safe-bottom w-full max-w-[440px] rounded-t-2xl border border-[var(--border)] bg-white p-5 sm:rounded-2xl sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -104,7 +104,7 @@ export function AuthSheet({ open, initialMode = 'login', onClose, onAuthenticate
           </button>
         </div>
 
-        <div className="mb-4 grid grid-cols-3 gap-1 rounded-full bg-black/50 p-1">
+        <div className="mb-4 grid grid-cols-3 gap-1 rounded-full bg-[var(--surface)] p-1">
           {(
             [
               { id: 'login', label: 'Log in' },
@@ -120,7 +120,7 @@ export function AuthSheet({ open, initialMode = 'login', onClose, onAuthenticate
                 setError(null);
               }}
               className={`pressable rounded-full py-1.5 text-xs font-bold ${
-                mode === tab.id ? 'bg-white text-black' : 'text-[var(--ink-muted)]'
+                mode === tab.id ? 'bg-[var(--cta-bg)] text-white' : 'text-[var(--ink-muted)]'
               }`}
             >
               {tab.label}
@@ -208,7 +208,7 @@ export function AuthSheet({ open, initialMode = 'login', onClose, onAuthenticate
           <button
             type="submit"
             disabled={busy}
-            className="pressable hover-cta min-h-12 w-full rounded-full bg-white px-6 py-3 text-sm font-bold text-black disabled:opacity-60"
+            className="pressable hover-cta min-h-12 w-full rounded-full bg-[var(--cta-bg)] px-6 py-3 text-sm font-bold text-white disabled:opacity-60"
           >
             {busy
               ? 'Connecting...'

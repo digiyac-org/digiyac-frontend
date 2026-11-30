@@ -125,7 +125,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
         <button
           type="button"
           onClick={onRequireAuth}
-          className="pressable hover-cta mt-5 min-h-11 rounded-full bg-white px-6 py-2.5 text-sm font-bold text-black"
+          className="pressable hover-cta mt-5 min-h-11 rounded-full bg-[var(--cta-bg)] px-6 py-2.5 text-sm font-bold text-white"
         >
           Sign in to continue
         </button>
@@ -218,7 +218,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                     onClick={() => setTransportMode(mode)}
                     className={`pressable min-h-10 rounded-xl border py-2 text-[11px] font-semibold ${
                       transportMode === mode
-                        ? 'border-white bg-white text-black'
+                        ? 'border-[var(--ink)] bg-[var(--ink)] text-white'
                         : 'border-[var(--border)] text-[var(--ink-muted)]'
                     }`}
                   >
@@ -278,7 +278,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
               <button
                 type="submit"
                 disabled={kycSubmitting}
-                className="pressable hover-cta min-h-11 w-full rounded-full bg-white px-4 py-2.5 text-sm font-bold text-black disabled:opacity-60"
+                className="pressable hover-cta min-h-11 w-full rounded-full bg-[var(--cta-bg)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
               >
                 {kycSubmitting ? 'Submitting KYC...' : 'Submit courier KYC'}
               </button>
@@ -304,7 +304,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                       setClaimOrderId('');
                     })
                   }
-                  className="pressable hover-cta min-h-10 rounded-full bg-white px-5 py-2 text-xs font-bold text-black disabled:opacity-50"
+                  className="pressable hover-cta min-h-10 rounded-full bg-[var(--cta-bg)] px-5 py-2 text-xs font-bold text-white disabled:opacity-50"
                 >
                   Claim delivery
                 </button>
@@ -338,7 +338,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                           api.deliveries.arrivePickup(order.id, { lat: order.pickupLat, lng: order.pickupLng }),
                         )
                       }
-                      className="pressable hover-cta min-h-10 w-full rounded-full bg-white px-4 py-2.5 text-xs font-bold text-black"
+                      className="pressable hover-cta min-h-10 w-full rounded-full bg-[var(--cta-bg)] px-4 py-2.5 text-xs font-bold text-white"
                     >
                       Confirm arrival at pickup
                     </button>
@@ -371,7 +371,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                             }),
                           )
                         }
-                        className="pressable hover-cta min-h-10 w-full rounded-full bg-white px-4 py-2.5 text-xs font-bold text-black"
+                        className="pressable hover-cta min-h-10 w-full rounded-full bg-[var(--cta-bg)] px-4 py-2.5 text-xs font-bold text-white"
                       >
                         Confirm pickup &amp; start trip
                       </button>
@@ -412,7 +412,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                               api.deliveries.complete(order.id, { deliveryOtp: otpByOrder[order.id] ?? '' }),
                             )
                           }
-                          className="pressable hover-cta min-h-10 rounded-full bg-white px-5 py-2 text-xs font-bold text-black"
+                          className="pressable hover-cta min-h-10 rounded-full bg-[var(--cta-bg)] px-5 py-2 text-xs font-bold text-white"
                         >
                           Verify OTP
                         </button>

@@ -67,7 +67,7 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
         <button
           type="button"
           onClick={onRequireAuth}
-          className="pressable hover-cta mt-5 min-h-11 rounded-full bg-white px-6 py-2.5 text-sm font-bold text-black"
+          className="pressable hover-cta mt-5 min-h-11 rounded-full bg-[var(--cta-bg)] px-6 py-2.5 text-sm font-bold text-white"
         >
           Sign in to view activity
         </button>
@@ -108,7 +108,7 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
           </p>
           <Link
             to="/send"
-            className="pressable hover-cta mt-4 inline-block rounded-full bg-white px-5 py-2.5 text-xs font-bold text-black"
+            className="pressable hover-cta mt-4 inline-block rounded-full bg-[var(--cta-bg)] px-5 py-2.5 text-xs font-bold text-white"
           >
             Send a package
           </Link>
