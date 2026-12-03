@@ -16,17 +16,23 @@ import {
   type PublicTrackingResponse,
 } from '@digiyac/shared';
 
-const OSM_STYLE: maplibregl.StyleSpecification = {
+const SUPER_ADMIN_STREET_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+
+const ESRI_STREET_FALLBACK_STYLE: maplibregl.StyleSpecification = {
   version: 8,
   sources: {
-    osm: {
+    'esri-streets': {
       type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'],
       tileSize: 256,
-      attribution: '© OpenStreetMap',
+      maxzoom: 19,
+      attribution: '© Esri, OpenStreetMap contributors',
     },
   },
-  layers: [{ id: 'osm-tiles', type: 'raster', source: 'osm' }],
+  layers: [
+    { id: 'map-bg', type: 'background', paint: { 'background-color': '#eaf3f8' } },
+    { id: 'base-esri-streets', type: 'raster', source: 'esri-streets' },
+  ],
 };
 
 function useAdminSession(): AuthTokenResponse | null {
@@ -47,7 +53,7 @@ function OperationsRadarPage() {
     setLoading(true);
     setFinanceError(null);
     try {
-      const res = await api.wallets.systemSummary('NGN');
+      const res = await api.wallets.systemSummary('GHS');
       setFinance(res.data);
     } catch (err) {
       setFinanceError(err instanceof Error ? err.message : 'Unable to fetch platform summary');
@@ -65,13 +71,28 @@ function OperationsRadarPage() {
     const container = mapContainerRef.current;
     const map = new maplibregl.Map({
       container,
-      style: OSM_STYLE,
-      center: [3.3945, 6.5177],
-      zoom: 15,
+      style: SUPER_ADMIN_STREET_STYLE,
+      center: [-1.7561, 4.9094],
+      zoom: 15.5,
     });
     map.addControl(new maplibregl.NavigationControl(), 'top-right');
+
+    let didStyleLoad = false;
+    let didFallback = false;
+    map.on('error', () => {
+      if (!didStyleLoad && !didFallback) {
+        didFallback = true;
+        map.setStyle(ESRI_STREET_FALLBACK_STYLE);
+      }
+    });
+
+    map.on('style.load', () => {
+      didStyleLoad = true;
+      map.resize();
+    });
+
     for (const lm of CAMPUS_LANDMARKS) {
-      new maplibregl.Marker({ color: '#3544b8' })
+      new maplibregl.Marker({ color: '#0284c7' })
         .setLngLat([lm.coords.lng, lm.coords.lat])
         .setPopup(new maplibregl.Popup({ offset: 16 }).setText(`${lm.name} (${lm.zone})`))
         .addTo(map);
@@ -126,19 +147,19 @@ function OperationsRadarPage() {
         <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4">
           <div className="text-xs font-medium text-[var(--ink-muted)]">Escrow Liability Held</div>
           <div className="mt-1 text-2xl font-bold text-[var(--ink)] tabular-nums">
-            {finance ? formatMinorCurrency(finance.escrowHeldMinor, finance.currency) : '₦0.00'}
+            {finance ? formatMinorCurrency(finance.escrowHeldMinor, finance.currency) : 'GH₵0.00'}
           </div>
         </div>
         <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4">
           <div className="text-xs font-medium text-[var(--ink-muted)]">Net Platform Revenue</div>
           <div className="mt-1 text-2xl font-bold text-[var(--ok)] tabular-nums">
-            {finance ? formatMinorCurrency(finance.platformRevenueMinor, finance.currency) : '₦0.00'}
+            {finance ? formatMinorCurrency(finance.platformRevenueMinor, finance.currency) : 'GH₵0.00'}
           </div>
         </div>
         <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4">
           <div className="text-xs font-medium text-[var(--ink-muted)]">Gateway Clearing</div>
           <div className="mt-1 text-2xl font-bold text-[var(--ink)] tabular-nums">
-            {finance ? formatMinorCurrency(finance.gatewayClearingMinor, finance.currency) : '₦0.00'}
+            {finance ? formatMinorCurrency(finance.gatewayClearingMinor, finance.currency) : 'GH₵0.00'}
           </div>
         </div>
       </div>
@@ -227,7 +248,7 @@ function OrderInspectorPage() {
         <button
           type="submit"
           disabled={busy}
-          className="pressable hover-cta min-h-10 rounded-full bg-[var(--cta-bg)] px-5 py-2 text-xs font-bold text-white"
+          className="pressable min-h-10 rounded-full bg-[#a9e6ff] px-5 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
         >
           {busy ? 'Searching...' : 'Inspect order'}
         </button>
@@ -272,7 +293,7 @@ function OrderInspectorPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleConfirmEscrow(order.id)}
-                className="pressable hover-cta rounded-full bg-[var(--cta-bg)] px-4 py-2 text-xs font-bold text-white"
+                className="pressable rounded-full bg-[#a9e6ff] px-4 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
               >
                 Confirm escrow payment
               </button>
@@ -344,7 +365,7 @@ function CampusesPricingPage() {
           type="button"
           onClick={() => setSurgeActive((prev) => !prev)}
           className={`pressable rounded-full px-4 py-2 text-xs font-bold ${
-            surgeActive ? 'bg-[var(--warn)] text-white' : 'bg-[var(--cta-bg)] text-white hover-cta'
+            surgeActive ? 'bg-[var(--warn)] text-white' : 'bg-[#a9e6ff] text-[#0b2230] hover:bg-[#8fdcff]'
           }`}
         >
           {surgeActive ? 'Rain Surge Active (1.40x)' : 'Enable 1.40x Rain Surge'}
@@ -365,9 +386,9 @@ function CampusesPricingPage() {
           <tbody>
             <tr className="text-[var(--ink)] tabular-nums">
               <td className="whitespace-nowrap px-4 py-3 font-semibold">{DEFAULT_CAMPUS_NAME}</td>
-              <td className="whitespace-nowrap px-4 py-3">{formatMinorCurrency(50_000, 'NGN')}</td>
+              <td className="whitespace-nowrap px-4 py-3">{formatMinorCurrency(1_000, 'GHS')}</td>
               <td className="whitespace-nowrap px-4 py-3">20.00%</td>
-              <td className="whitespace-nowrap px-4 py-3">{formatMinorCurrency(250_000, 'NGN')}</td>
+              <td className="whitespace-nowrap px-4 py-3">{formatMinorCurrency(5_000, 'GHS')}</td>
               <td className="whitespace-nowrap px-4 py-3">{surgeActive ? '1.40x' : '1.00x'}</td>
             </tr>
           </tbody>
@@ -444,7 +465,7 @@ function AdminLayout() {
                 key={item.path}
                 to={item.path}
                 className={`pressable block rounded-xl px-3 py-2.5 text-xs font-bold ${
-                  active ? 'bg-[var(--cta-bg)] text-white' : 'text-[var(--ink-muted)] hover-surface'
+                  active ? 'bg-[#a9e6ff] text-[#0b2230]' : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
                 {item.label}
@@ -488,7 +509,7 @@ function AdminLayout() {
             {authError && <div className="text-[11px] text-[var(--danger)]">{authError}</div>}
             <button
               type="submit"
-              className="pressable hover-cta w-full rounded-full bg-[var(--cta-bg)] py-2 text-xs font-bold text-white"
+              className="pressable w-full rounded-full bg-[#a9e6ff] py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
             >
               Sign in
             </button>

@@ -48,17 +48,17 @@ export function AuthSheet({ open, initialMode = 'login', onClose, onAuthenticate
           ? await api.auth.login({ identifier, password })
           : mode === 'register'
             ? await api.auth.register({
-                fullName,
-                phone,
-                email,
-                password,
-                universityId: DEFAULT_UNIVERSITY_ID,
-              })
+              fullName,
+              phone,
+              email,
+              password,
+              universityId: DEFAULT_UNIVERSITY_ID,
+            })
             : await api.auth.guest({
-                fullName,
-                phone,
-                universityId: DEFAULT_UNIVERSITY_ID,
-              });
+              fullName,
+              phone,
+              universityId: DEFAULT_UNIVERSITY_ID,
+            });
 
       if (res.data) {
         saveStoredSession(res.data);
@@ -119,9 +119,8 @@ export function AuthSheet({ open, initialMode = 'login', onClose, onAuthenticate
                 setMode(tab.id);
                 setError(null);
               }}
-              className={`pressable rounded-full py-1.5 text-xs font-bold ${
-                mode === tab.id ? 'bg-[var(--cta-bg)] text-white' : 'text-[var(--ink-muted)]'
-              }`}
+              className={`pressable rounded-full py-1.5 text-xs font-bold ${mode === tab.id ? 'bg-[#a9e6ff] text-[#0b2230]' : 'text-slate-600'
+                }`}
             >
               {tab.label}
             </button>
@@ -136,7 +135,7 @@ export function AuthSheet({ open, initialMode = 'login', onClose, onAuthenticate
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="Ada Lovelace"
+                placeholder="Ama Mensah"
                 className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
               />
             </div>
@@ -151,7 +150,7 @@ export function AuthSheet({ open, initialMode = 'login', onClose, onAuthenticate
                 autoCorrect="off"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="+2348012345678 or ada@uni.edu"
+                placeholder="+233241234567 or ama@ttu.edu.gh"
                 className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
               />
             </div>
@@ -163,7 +162,7 @@ export function AuthSheet({ open, initialMode = 'login', onClose, onAuthenticate
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+2348012345678"
+                placeholder="+233241234567"
                 className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
               />
             </div>
@@ -178,7 +177,7 @@ export function AuthSheet({ open, initialMode = 'login', onClose, onAuthenticate
                 autoCapitalize="none"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="ada@unilag.edu.ng"
+                placeholder="ama@ttu.edu.gh"
                 className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
               />
             </div>
@@ -208,7 +207,7 @@ export function AuthSheet({ open, initialMode = 'login', onClose, onAuthenticate
           <button
             type="submit"
             disabled={busy}
-            className="pressable hover-cta min-h-12 w-full rounded-full bg-[var(--cta-bg)] px-6 py-3 text-sm font-bold text-white disabled:opacity-60"
+            className="pressable min-h-12 w-full rounded-full bg-[#a9e6ff] px-6 py-3 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-60"
           >
             {busy
               ? 'Connecting...'

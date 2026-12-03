@@ -62,7 +62,7 @@ export function TrackingPage() {
         <p className="text-xs text-[var(--danger)]">{error}</p>
         <Link
           to="/"
-          className="pressable hover-cta inline-block rounded-full bg-[var(--cta-bg)] px-5 py-2.5 text-xs font-bold text-white"
+          className="pressable inline-block rounded-full bg-[#a9e6ff] px-5 py-2.5 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
         >
           Back to campus map
         </Link>
@@ -91,6 +91,8 @@ export function TrackingPage() {
           center={{ lat: tracking.dropoffLat, lng: tracking.dropoffLng }}
           pickupPin={{ lat: tracking.pickupLat, lng: tracking.pickupLng }}
           dropoffPin={{ lat: tracking.dropoffLat, lng: tracking.dropoffLng }}
+          pickupLabel={tracking.pickupLabel}
+          dropoffLabel={tracking.dropoffLabel}
           heightClass="h-56 sm:h-72 lg:h-[480px]"
         />
       </div>
@@ -124,16 +126,20 @@ export function TrackingPage() {
               <li key={step.status} className="flex items-center gap-2.5 text-xs">
                 <span
                   className={`h-2.5 w-2.5 rounded-full ${
-                    done ? 'bg-[var(--brand)]' : 'bg-[var(--border)]'
+                    done ? 'bg-[#0284c7]' : 'bg-slate-200'
                   }`}
                 />
-                <span className={done ? 'font-semibold text-[var(--ink)]' : 'text-[var(--ink-muted)]'}>
+                <span className={done ? 'font-semibold text-[#0b2230]' : 'text-slate-500'}>
                   {step.label}
                 </span>
               </li>
             );
           })}
         </ol>
+
+        <div className="rounded-xl bg-[#f3fbff] px-3.5 py-2.5 text-xs text-[#0b2230]">
+          <span className="font-bold">OTP safety:</span> Share your 4-digit delivery OTP with the courier only after inspecting your parcel in person.
+        </div>
 
         <div className="flex items-center justify-between border-t border-[var(--border)] pt-3 text-xs">
           <span className="text-[var(--ink-muted)]">

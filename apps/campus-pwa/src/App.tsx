@@ -27,8 +27,8 @@ function AppShell() {
   const isCourier = location.pathname.startsWith('/runner');
 
   return (
-    <div className="safe-x flex min-h-dvh flex-col bg-[var(--bg)] text-[var(--ink)]">
-      <header className="safe-top sticky top-0 z-30 border-b border-[var(--border)] bg-white/95 backdrop-blur-md">
+    <div className="safe-x flex min-h-dvh flex-col bg-white text-[#0b2230]">
+      <header className="safe-top sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-6">
             <Link to="/" aria-label="DIGIYAC home">
@@ -40,8 +40,8 @@ function AppShell() {
                 to="/send"
                 className={`pressable rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
                   isSend
-                    ? 'bg-[var(--surface)] text-[var(--ink)]'
-                    : 'text-[var(--ink-muted)] hover-surface hover:text-[var(--ink)]'
+                    ? 'bg-[#e6f7ff] text-[#0b2230]'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-[#0b2230]'
                 }`}
               >
                 Send
@@ -50,8 +50,8 @@ function AppShell() {
                 to="/orders"
                 className={`pressable rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
                   isOrders
-                    ? 'bg-[var(--surface)] text-[var(--ink)]'
-                    : 'text-[var(--ink-muted)] hover-surface hover:text-[var(--ink)]'
+                    ? 'bg-[#e6f7ff] text-[#0b2230]'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-[#0b2230]'
                 }`}
               >
                 Activity
@@ -60,8 +60,8 @@ function AppShell() {
                 to="/runner"
                 className={`pressable rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
                   isCourier
-                    ? 'bg-[var(--surface)] text-[var(--ink)]'
-                    : 'text-[var(--ink-muted)] hover-surface hover:text-[var(--ink)]'
+                    ? 'bg-[#e6f7ff] text-[#0b2230]'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-[#0b2230]'
                 }`}
               >
                 Courier
@@ -72,13 +72,13 @@ function AppShell() {
           <div className="flex items-center gap-2.5">
             {session ? (
               <>
-                <span className="hidden rounded-full bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold text-[var(--ink)] sm:inline-flex">
+                <span className="hidden rounded-full bg-slate-100 px-3.5 py-2 text-xs font-semibold text-[#0b2230] sm:inline-flex">
                   {session.user.fullName.split(' ')[0]}
                 </span>
                 <button
                   type="button"
                   onClick={clearStoredSession}
-                  className="pressable hover-cta inline-flex min-h-10 items-center rounded-full bg-[var(--cta-bg)] px-4 py-2 text-xs font-bold text-white"
+                  className="pressable inline-flex min-h-10 items-center rounded-full bg-[#a9e6ff] px-4 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
                 >
                   Log out
                 </button>
@@ -88,14 +88,14 @@ function AppShell() {
                 <button
                   type="button"
                   onClick={() => openAuth('login')}
-                  className="pressable hover-surface inline-flex min-h-10 items-center rounded-full bg-[var(--surface)] px-4 py-2 text-sm font-semibold text-[var(--ink)]"
+                  className="pressable inline-flex min-h-10 items-center rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold text-[#0b2230] hover:bg-slate-200"
                 >
                   Log in
                 </button>
                 <button
                   type="button"
                   onClick={() => openAuth('register')}
-                  className="pressable hover-cta inline-flex min-h-10 items-center rounded-full bg-[var(--cta-bg)] px-5 py-2 text-sm font-bold text-white"
+                  className="pressable inline-flex min-h-10 items-center rounded-full bg-[#a9e6ff] px-5 py-2 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff]"
                 >
                   Sign up
                 </button>
@@ -115,24 +115,69 @@ function AppShell() {
         </Routes>
       </main>
 
-      <footer className="hidden border-t border-[var(--border)] bg-white py-12 md:block">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
-          <div className="space-y-1.5">
-            <BrandLogo subtitle="University of Lagos · Akoka Campus" />
-            <p className="text-xs text-[var(--ink-muted)]">
-              Peer-to-peer campus package delivery and student courier dispatch.
-            </p>
+      <footer className="border-t border-slate-200 bg-white pt-12 pb-24 md:py-14">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-2.5">
+              <BrandLogo />
+              <p className="max-w-[30ch] text-xs leading-relaxed text-slate-600">
+                Peer-to-peer campus package delivery built for Ghanaian universities.
+              </p>
+              <p className="text-xs font-semibold text-[#0b2230]">
+                Pilot campus: Takoradi Technical University (TTU)
+              </p>
+            </div>
+
+            <div>
+              <div className="text-xs font-bold text-[#0b2230]">Platform</div>
+              <ul className="mt-3 space-y-2 text-xs font-medium text-slate-600">
+                <li>
+                  <Link to="/send" className="hover:text-[#0b2230]">
+                    Send a package
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/orders" className="hover:text-[#0b2230]">
+                    Track activity
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/runner" className="hover:text-[#0b2230]">
+                    Courier Hub
+                  </Link>
+                </li>
+                <li>
+                  <a href="/#campus-radar" className="hover:text-[#0b2230]">
+                    Campus map
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <div className="text-xs font-bold text-[#0b2230]">Trust &amp; Safety</div>
+              <ul className="mt-3 space-y-2 text-xs font-medium text-slate-600">
+                <li>4-digit OTP escrow</li>
+                <li>50m arrival geofence</li>
+                <li>Verified student IDs</li>
+                <li>Package delivery only</li>
+              </ul>
+            </div>
+
+            <div>
+              <div className="text-xs font-bold text-[#0b2230]">Ghana Rollout</div>
+              <ul className="mt-3 space-y-2 text-xs font-medium text-slate-600">
+                <li className="font-semibold text-[#0b2230]">TTU Takoradi · Active</li>
+                <li>KNUST Kumasi · Next</li>
+                <li>UG Legon · Planned</li>
+                <li>UCC Cape Coast · Planned</li>
+              </ul>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-6 text-xs font-semibold text-[var(--ink-muted)]">
-            <Link to="/send" className="hover:text-[var(--ink)]">
-              Send Package
-            </Link>
-            <Link to="/orders" className="hover:text-[var(--ink)]">
-              Activity
-            </Link>
-            <Link to="/runner" className="hover:text-[var(--ink)]">
-              Courier Hub
-            </Link>
+
+          <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-6 text-xs text-slate-500">
+            <span>© 2026 DIGIYAC Ghana · Campus package delivery only</span>
+            <span>GHS (GH₵) · Peer-to-peer student dispatch</span>
           </div>
         </div>
       </footer>

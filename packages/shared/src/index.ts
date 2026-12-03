@@ -43,15 +43,16 @@ export interface CampusLandmarkPreset {
 }
 
 export const DEFAULT_UNIVERSITY_ID = '11111111-1111-1111-1111-111111111111';
-export const DEFAULT_CAMPUS_NAME = 'UNILAG Akoka';
+export const DEFAULT_CAMPUS_NAME = 'TTU Main Campus';
 
 export const CAMPUS_LANDMARKS: CampusLandmarkPreset[] = [
-  { id: 'main-gate', name: 'Main Gate', zone: 'Entry', coords: { lat: 6.5171, lng: 3.3847 } },
-  { id: 'eng-b', name: 'Engineering Block B', zone: 'Academic', coords: { lat: 6.5179, lng: 3.3967 } },
-  { id: 'moremi', name: 'Moremi Hall Gate', zone: 'Hostels', coords: { lat: 6.5194, lng: 3.3988 } },
-  { id: 'senate', name: 'Senate Building', zone: 'Central', coords: { lat: 6.5186, lng: 3.3924 } },
-  { id: 'science', name: 'Science Complex', zone: 'Academic', coords: { lat: 6.5162, lng: 3.3991 } },
-  { id: 'jaja', name: 'Jaja Hall', zone: 'Hostels', coords: { lat: 6.5154, lng: 3.3941 } },
+  { id: 'ttu-main-gate', name: 'TTU Main Gate', zone: 'Entry', coords: { lat: 4.9083, lng: -1.7574 } },
+  { id: 'engineering', name: 'Faculty of Engineering', zone: 'Academic', coords: { lat: 4.9089, lng: -1.7549 } },
+  { id: 'ahanta-hall', name: 'Ahanta Hall', zone: 'Hostels', coords: { lat: 4.9102, lng: -1.7552 } },
+  { id: 'nzema-mensah', name: 'Nzema Mensah Hall', zone: 'Hostels', coords: { lat: 4.9106, lng: -1.7566 } },
+  { id: 'ghacem-hall', name: 'Ghacem Hall', zone: 'Hostels', coords: { lat: 4.9099, lng: -1.7572 } },
+  { id: 'getfund-hall', name: 'GETFund Hall', zone: 'Hostels', coords: { lat: 4.9114, lng: -1.7544 } },
+  { id: 'admin-block', name: 'TTU Administration Block', zone: 'Central', coords: { lat: 4.9094, lng: -1.7561 } },
 ];
 
 export interface ApiResponse<T> {
@@ -263,10 +264,10 @@ export function subscribeSession(listener: () => void): () => void {
   };
 }
 
-export function formatMinorCurrency(amountMinor: number, currency = 'NGN'): string {
+export function formatMinorCurrency(amountMinor: number, currency = 'GHS'): string {
   const major = amountMinor / 100;
   try {
-    return new Intl.NumberFormat('en-NG', {
+    return new Intl.NumberFormat('en-GH', {
       style: 'currency',
       currency,
       minimumFractionDigits: 2,
@@ -291,7 +292,7 @@ export function distanceMeters(a: Coordinates, b: Coordinates): number {
 export function estimateDeliveryFeeMinor(pickup: Coordinates, dropoff: Coordinates): number {
   const meters = distanceMeters(pickup, dropoff);
   const extraKm = meters > 500 ? Math.ceil((meters - 500) / 1000) : 0;
-  return 50_000 + extraKm * 15_000;
+  return 1_000 + extraKm * 300;
 }
 
 export async function fetchApi<T>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {
@@ -385,11 +386,11 @@ export const api = {
       fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/cancel`, { method: 'POST' }),
   },
   wallets: {
-    me: (currency = 'NGN') =>
+    me: (currency = 'GHS') =>
       fetchApi<WalletSummaryResponse>(`/api/v1/wallets/me?currency=${encodeURIComponent(currency)}`),
-    myTransactions: (currency = 'NGN') =>
+    myTransactions: (currency = 'GHS') =>
       fetchApi<WalletTransactionResponse[]>(`/api/v1/wallets/me/transactions?currency=${encodeURIComponent(currency)}`),
-    systemSummary: (currency = 'NGN') =>
+    systemSummary: (currency = 'GHS') =>
       fetchApi<PlatformFinanceSnapshot>(`/api/v1/wallets/system/summary?currency=${encodeURIComponent(currency)}`),
   },
 };
