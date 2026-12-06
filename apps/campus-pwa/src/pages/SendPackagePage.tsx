@@ -21,7 +21,16 @@ interface SendPackagePageProps {
 interface RoutePrefillState {
   pickupId?: string;
   dropoffId?: string;
+  paymentMode?: PaymentMode;
+  presetDescription?: string;
 }
+
+const PACKAGE_PRESETS = [
+  'Hostel keys',
+  'Lecture notes',
+  'Phone charger',
+  'Food pack',
+];
 
 export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
   const session = useSession();
@@ -37,8 +46,8 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
   const [dropoffLabel, setDropoffLabel] = useState(initialDropoff.name);
   const [receiverName, setReceiverName] = useState('');
   const [receiverPhone, setReceiverPhone] = useState('');
-  const [packageDescription, setPackageDescription] = useState('');
-  const [paymentMode, setPaymentMode] = useState<PaymentMode>('ESCROW');
+  const [packageDescription, setPackageDescription] = useState(prefill?.presetDescription ?? '');
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>(prefill?.paymentMode ?? 'ESCROW');
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +58,8 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
   const meters = Math.round(distanceMeters(pickupPin, dropoffPin));
   const walkMinutes = Math.max(2, Math.round(meters / 75));
   const estimatedFeeMinor = estimateDeliveryFeeMinor(pickupPin, dropoffPin);
+  const baseFeeMinor = 1_000;
+  const distanceFeeMinor = Math.max(0, estimatedFeeMinor - baseFeeMinor);
 
   function handleMapSelect(coords: Coordinates) {
     if (activePinMode === 'pickup') {
@@ -144,6 +155,15 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
 
   if (createdOrder) {
     const { order, pickupCode, deliveryOtp } = createdOrder;
+    const trackingUrl = `${window.location.origin}/d/${order.trackingCode}`;
+    const whatsappText = encodeURIComponent(
+      `Hi ${order.receiverName}, I sent you a parcel (${order.packageDescription}) on DIGIYAC from ${order.pickupLabel} to ${order.dropoffLabel}. Track it live: ${trackingUrl} | Your 4-digit delivery OTP: ${deliveryOtp}`,
+    );
+    const phoneDigits = receiverPhone.replace(/\D/g, '');
+    const whatsappHref = phoneDigits
+      ? `https://wa.me/${phoneDigits}?text=${whatsappText}`
+      : `https://wa.me/?text=${whatsappText}`;
+
     return (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
         <div className="lg:col-span-7">
@@ -214,11 +234,20 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
             </button>
             <Link
               to={`/d/${order.trackingCode}`}
-              className="pressable hover-cta flex min-h-11 items-center justify-center rounded-full bg-white px-4 py-2.5 text-center text-sm font-bold text-black"
+              className="pressable flex min-h-11 items-center justify-center rounded-full bg-[#a9e6ff] px-4 py-2.5 text-center text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff]"
             >
               Open live tracker
             </Link>
           </div>
+
+          <a
+            href={whatsappHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="pressable flex min-h-11 w-full items-center justify-center rounded-full bg-[#e6f7ff] px-4 py-2.5 text-sm font-bold text-[#0b2230] hover:bg-[#d2f0ff]"
+          >
+            Share OTP &amp; link on WhatsApp
+          </a>
 
           <button
             type="button"
@@ -258,7 +287,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                 type="button"
                 onClick={() => setActivePinMode('pickup')}
                 className={`pressable min-h-9 rounded-full py-1.5 text-xs font-bold ${
-                  activePinMode === 'pickup' ? 'bg-white text-black' : 'text-[var(--ink-muted)]'
+                  activePinMode === 'pickup' ? 'bg-[#a9e6ff] text-[#0b2230]' : 'text-slate-600'
                 }`}
               >
                 Pin A: Pickup
@@ -267,7 +296,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                 type="button"
                 onClick={() => setActivePinMode('dropoff')}
                 className={`pressable min-h-9 rounded-full py-1.5 text-xs font-bold ${
-                  activePinMode === 'dropoff' ? 'bg-white text-black' : 'text-[var(--ink-muted)]'
+                  activePinMode === 'dropoff' ? 'bg-[#a9e6ff] text-[#0b2230]' : 'text-slate-600'
                 }`}
               >
                 Pin B: Drop-off
@@ -276,7 +305,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
             <button
               type="button"
               onClick={handleUseMyLocation}
-              className="pressable hover-surface min-h-10 rounded-full bg-[var(--surface)] px-4 py-2 text-xs font-bold text-white"
+              className="pressable hover-surface min-h-10 rounded-full bg-[var(--surface)] px-4 py-2 text-xs font-bold text-[var(--ink)]"
             >
               Use GPS
             </button>
@@ -286,6 +315,9 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
             center={pickupPin}
             pickupPin={pickupPin}
             dropoffPin={dropoffPin}
+            pickupLabel={pickupLabel}
+            dropoffLabel={dropoffLabel}
+            landmarks={CAMPUS_LANDMARKS}
             activeMode={activePinMode}
             onSelectPin={handleMapSelect}
             heightClass="h-56 sm:h-72 lg:h-[500px]"
@@ -310,7 +342,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
           className="space-y-4 rounded-2xl bg-[var(--surface)] p-5 sm:p-6 lg:sticky lg:top-24 lg:col-span-5"
         >
           <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
-            <h2 className="font-display text-base font-bold text-white">Route &amp; Package</h2>
+            <h2 className="font-display text-base font-bold text-[var(--ink)]">Route &amp; Package</h2>
             <span className="text-xs font-semibold text-[var(--ink-muted)] tabular-nums">
               {meters}m · ~{walkMinutes} min walk
             </span>
@@ -319,32 +351,32 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
           <div className="relative space-y-2.5">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute top-7 bottom-7 left-[22px] z-10 w-px bg-neutral-400"
+              className="pointer-events-none absolute top-7 bottom-7 left-[22px] z-10 w-px bg-[var(--border)]"
             />
-            <div className="flex h-13 items-center gap-3 rounded-xl bg-[var(--input-light)] px-3.5 text-black">
+            <div className="flex h-13 items-center gap-3 rounded-xl border border-[var(--border)] bg-white px-3.5 text-[var(--ink)]">
               <span
                 aria-hidden="true"
-                className="relative z-20 h-3 w-3 shrink-0 rounded-full border-[3px] border-black bg-white"
+                className="relative z-20 h-3 w-3 shrink-0 rounded-full border-[3px] border-[var(--ink)] bg-white"
               />
               <input
                 required
                 aria-label="Pickup landmark"
                 value={pickupLabel}
                 onChange={(e) => setPickupLabel(e.target.value)}
-                className="min-w-0 flex-1 bg-transparent font-medium text-black outline-none"
+                className="min-w-0 flex-1 bg-transparent font-medium text-[var(--ink)] outline-none"
               />
             </div>
-            <div className="flex h-13 items-center gap-3 rounded-xl bg-[var(--input-light)] px-3.5 text-black">
+            <div className="flex h-13 items-center gap-3 rounded-xl border border-[var(--border)] bg-white px-3.5 text-[var(--ink)]">
               <span
                 aria-hidden="true"
-                className="relative z-20 h-3 w-3 shrink-0 border-[3px] border-black bg-white"
+                className="relative z-20 h-3 w-3 shrink-0 border-[3px] border-[var(--accent)] bg-white"
               />
               <input
                 required
                 aria-label="Recipient hostel or faculty"
                 value={dropoffLabel}
                 onChange={(e) => setDropoffLabel(e.target.value)}
-                className="min-w-0 flex-1 bg-transparent font-medium text-black outline-none"
+                className="min-w-0 flex-1 bg-transparent font-medium text-[var(--ink)] outline-none"
               />
             </div>
           </div>
@@ -356,8 +388,8 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                 required
                 value={receiverName}
                 onChange={(e) => setReceiverName(e.target.value)}
-                placeholder="Ada"
-                className="w-full rounded-xl border border-[var(--border)] bg-black/50 px-3.5 py-2.5 text-white outline-none focus:border-white"
+                placeholder="Ama"
+                className="w-full rounded-xl border border-[var(--border)] bg-white px-3.5 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--ink)]"
               />
             </div>
             <div>
@@ -367,20 +399,36 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                 type="tel"
                 value={receiverPhone}
                 onChange={(e) => setReceiverPhone(e.target.value)}
-                placeholder="+2348012345678"
-                className="w-full rounded-xl border border-[var(--border)] bg-black/50 px-3.5 py-2.5 text-white outline-none focus:border-white"
+                placeholder="+233241234567"
+                className="w-full rounded-xl border border-[var(--border)] bg-white px-3.5 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--ink)]"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[var(--ink-muted)]">What are you sending?</label>
+            <label className="mb-1.5 block text-xs font-semibold text-[var(--ink-muted)]">What are you sending?</label>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {PACKAGE_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setPackageDescription(preset)}
+                  className={`pressable rounded-full px-3 py-1 text-xs font-semibold ${
+                    packageDescription === preset
+                      ? 'bg-[#a9e6ff] text-[#0b2230]'
+                      : 'bg-white text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
             <input
               required
               value={packageDescription}
               onChange={(e) => setPackageDescription(e.target.value)}
               placeholder="Hostel keys, charger, and lecture notes"
-              className="w-full rounded-xl border border-[var(--border)] bg-black/50 px-3.5 py-2.5 text-white outline-none focus:border-white"
+              className="w-full rounded-xl border border-[var(--border)] bg-white px-3.5 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--ink)]"
             />
           </div>
 
@@ -390,12 +438,12 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
               onClick={() => setPaymentMode('ESCROW')}
               className={`pressable rounded-xl border p-3 text-left ${
                 paymentMode === 'ESCROW'
-                  ? 'border-white bg-white text-black'
-                  : 'border-[var(--border)] bg-black/40 text-[var(--ink-muted)]'
+                  ? 'border-[#0284c7] bg-[#a9e6ff] text-[#0b2230]'
+                  : 'border-slate-200 bg-white text-[#0b2230]'
               }`}
             >
               <div className="text-xs font-bold">Escrow Fee</div>
-              <div className={`mt-0.5 text-xs ${paymentMode === 'ESCROW' ? 'text-neutral-700' : 'text-[var(--ink-muted)]'}`}>
+              <div className="mt-0.5 text-xs text-slate-700">
                 Released via 4-digit OTP
               </div>
             </button>
@@ -404,15 +452,34 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
               onClick={() => setPaymentMode('PAY_ON_DELIVERY')}
               className={`pressable rounded-xl border p-3 text-left ${
                 paymentMode === 'PAY_ON_DELIVERY'
-                  ? 'border-white bg-white text-black'
-                  : 'border-[var(--border)] bg-black/40 text-[var(--ink-muted)]'
+                  ? 'border-[#0284c7] bg-[#a9e6ff] text-[#0b2230]'
+                  : 'border-slate-200 bg-white text-[#0b2230]'
               }`}
             >
               <div className="text-xs font-bold">Pay on Delivery</div>
-              <div className={`mt-0.5 text-xs ${paymentMode === 'PAY_ON_DELIVERY' ? 'text-neutral-700' : 'text-[var(--ink-muted)]'}`}>
+              <div className="mt-0.5 text-xs text-slate-700">
                 Cash or transfer at gate
               </div>
             </button>
+          </div>
+
+          <div className="space-y-1.5 rounded-xl bg-white p-3 text-xs text-slate-600">
+            <div className="flex justify-between">
+              <span>Base campus fee</span>
+              <span className="font-semibold text-[#0b2230] tabular-nums">
+                {formatMinorCurrency(baseFeeMinor, 'GHS')}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>Distance ({meters}m)</span>
+              <span className="font-semibold text-[#0b2230] tabular-nums">
+                {distanceFeeMinor > 0 ? `+${formatMinorCurrency(distanceFeeMinor, 'GHS')}` : 'Included'}
+              </span>
+            </div>
+            <div className="flex justify-between border-t border-slate-200 pt-1.5 font-bold text-[#0b2230]">
+              <span>Total delivery fee</span>
+              <span className="tabular-nums">{formatMinorCurrency(estimatedFeeMinor, 'GHS')}</span>
+            </div>
           </div>
 
           {error && (
@@ -424,13 +491,13 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
           <button
             type="submit"
             disabled={submitting}
-            className="pressable hover-cta min-h-12 w-full rounded-full bg-white px-6 py-3 text-sm font-bold text-black tabular-nums disabled:opacity-60"
+            className="pressable min-h-12 w-full rounded-full bg-[#a9e6ff] px-6 py-3 text-sm font-bold text-[#0b2230] tabular-nums hover:bg-[#8fdcff] disabled:opacity-60"
           >
             {submitting
               ? 'Creating delivery...'
               : session
-                ? `Send package · ${formatMinorCurrency(estimatedFeeMinor, 'NGN')}`
-                : `Sign in to send · ${formatMinorCurrency(estimatedFeeMinor, 'NGN')}`}
+                ? `Send package · ${formatMinorCurrency(estimatedFeeMinor, 'GHS')}`
+                : `Sign in to send · ${formatMinorCurrency(estimatedFeeMinor, 'GHS')}`}
           </button>
         </form>
       </div>

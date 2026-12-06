@@ -8,9 +8,9 @@ The client application workspace for **DIGIYAC** — providing mobile-first camp
 
 | Package / App | Port | Description |
 | :--- | :--- | :--- |
-| `apps/campus-pwa` | `3000` | Mobile-first Progressive Web App for students (senders & recipients) and campus couriers — interactive MapLibre GL + OpenStreetMap pin selection, `/d/:code` 10-second recipient pin/checkout links, live courier tracking, and timed dispatch offers. |
+| `apps/campus-pwa` | `3000` | Mobile-first Progressive Web App for students (senders & recipients) and campus couriers — interactive MapLibre GL + OpenFreeMap pin selection (TTU Takoradi pilot, `GHS` / `GH₵`, `+233`), `/d/:code` 10-second recipient pin/checkout links, live courier tracking, and timed dispatch offers. |
 | `apps/super-admin` | `3001` | Operations & Finance Console — live campus radar, courier KYC verification queue, dynamic demand/weather surge toggles, and delivery dispute desk. |
-| `packages/shared` (`@digiyac/shared`) | — | Shared TypeScript API response envelopes, domain enums, integer minor-unit currency formatting (`formatMinorCurrency`), and HTTP client utilities. |
+| `packages/shared` (`@digiyac/shared`) | — | Shared TypeScript API response envelopes, domain enums, Ghana/TTU Takoradi pilot defaults (`GHS`, `+233`), integer minor-unit currency formatting (`formatMinorCurrency`), and HTTP client utilities. |
 
 ---
 
@@ -18,7 +18,7 @@ The client application workspace for **DIGIYAC** — providing mobile-first camp
 
 - **Framework & Language:** React 19, TypeScript 5.7+, React Router 7
 - **Build & Styling:** Vite 6, Tailwind CSS v4 (`@tailwindcss/vite`)
-- **Maps & Geospatial UI:** MapLibre GL JS + OpenStreetMap vector/raster tiles
+- **Maps & Geospatial UI:** MapLibre GL JS + OpenFreeMap vector tiles (with Esri Satellite & Street fallback)
 - **Workspace Manager:** `pnpm` (`pnpm@10.33.3`)
 
 ---

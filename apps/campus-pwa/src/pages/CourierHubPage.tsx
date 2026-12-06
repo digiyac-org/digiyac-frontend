@@ -50,8 +50,8 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
     setError(null);
     try {
       const [walletRes, txRes, activeRes] = await Promise.all([
-        api.wallets.me('NGN'),
-        api.wallets.myTransactions('NGN'),
+        api.wallets.me('GHS'),
+        api.wallets.myTransactions('GHS'),
         api.deliveries.runnerActive(),
       ]);
       setWallet(walletRes.data);
@@ -125,7 +125,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
         <button
           type="button"
           onClick={onRequireAuth}
-          className="pressable hover-cta mt-5 min-h-11 rounded-full bg-white px-6 py-2.5 text-sm font-bold text-black"
+          className="pressable mt-5 min-h-11 rounded-full bg-[#a9e6ff] px-6 py-2.5 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff]"
         >
           Sign in to continue
         </button>
@@ -216,10 +216,10 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                     key={mode}
                     type="button"
                     onClick={() => setTransportMode(mode)}
-                    className={`pressable min-h-10 rounded-xl border py-2 text-[11px] font-semibold ${
+                    className={`pressable min-h-10 rounded-xl border py-2 text-[11px] font-bold ${
                       transportMode === mode
-                        ? 'border-white bg-white text-black'
-                        : 'border-[var(--border)] text-[var(--ink-muted)]'
+                        ? 'border-[#0284c7] bg-[#a9e6ff] text-[#0b2230]'
+                        : 'border-slate-200 text-slate-600'
                     }`}
                   >
                     {mode}
@@ -231,7 +231,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                 required
                 value={matricNumber}
                 onChange={(e) => setMatricNumber(e.target.value)}
-                placeholder="Matric number (e.g. ENG/2023/041)"
+                placeholder="Student ID (e.g. 10948210)"
                 className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
               />
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -278,7 +278,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
               <button
                 type="submit"
                 disabled={kycSubmitting}
-                className="pressable hover-cta min-h-11 w-full rounded-full bg-white px-4 py-2.5 text-sm font-bold text-black disabled:opacity-60"
+                className="pressable min-h-11 w-full rounded-full bg-[#a9e6ff] px-4 py-2.5 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-60"
               >
                 {kycSubmitting ? 'Submitting KYC...' : 'Submit courier KYC'}
               </button>
@@ -304,7 +304,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                       setClaimOrderId('');
                     })
                   }
-                  className="pressable hover-cta min-h-10 rounded-full bg-white px-5 py-2 text-xs font-bold text-black disabled:opacity-50"
+                  className="pressable min-h-10 rounded-full bg-[#a9e6ff] px-5 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-50"
                 >
                   Claim delivery
                 </button>
@@ -338,7 +338,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                           api.deliveries.arrivePickup(order.id, { lat: order.pickupLat, lng: order.pickupLng }),
                         )
                       }
-                      className="pressable hover-cta min-h-10 w-full rounded-full bg-white px-4 py-2.5 text-xs font-bold text-black"
+                      className="pressable min-h-10 w-full rounded-full bg-[#a9e6ff] px-4 py-2.5 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
                     >
                       Confirm arrival at pickup
                     </button>
@@ -371,7 +371,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                             }),
                           )
                         }
-                        className="pressable hover-cta min-h-10 w-full rounded-full bg-white px-4 py-2.5 text-xs font-bold text-black"
+                        className="pressable min-h-10 w-full rounded-full bg-[#a9e6ff] px-4 py-2.5 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
                       >
                         Confirm pickup &amp; start trip
                       </button>
@@ -412,7 +412,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                               api.deliveries.complete(order.id, { deliveryOtp: otpByOrder[order.id] ?? '' }),
                             )
                           }
-                          className="pressable hover-cta min-h-10 rounded-full bg-white px-5 py-2 text-xs font-bold text-black"
+                          className="pressable min-h-10 rounded-full bg-[#a9e6ff] px-5 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
                         >
                           Verify OTP
                         </button>
