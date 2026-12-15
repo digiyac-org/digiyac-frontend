@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   api,
+  BASE_DELIVERY_FEE_MINOR,
   CAMPUS_LANDMARKS,
   DEFAULT_UNIVERSITY_ID,
   distanceMeters,
@@ -58,7 +59,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
   const meters = Math.round(distanceMeters(pickupPin, dropoffPin));
   const walkMinutes = Math.max(2, Math.round(meters / 75));
   const estimatedFeeMinor = estimateDeliveryFeeMinor(pickupPin, dropoffPin);
-  const baseFeeMinor = 1_000;
+  const baseFeeMinor = BASE_DELIVERY_FEE_MINOR;
   const distanceFeeMinor = Math.max(0, estimatedFeeMinor - baseFeeMinor);
 
   function handleMapSelect(coords: Coordinates) {

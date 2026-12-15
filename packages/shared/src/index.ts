@@ -289,10 +289,14 @@ export function distanceMeters(a: Coordinates, b: Coordinates): number {
   return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
 }
 
+export const BASE_DELIVERY_FEE_MINOR = 500;
+export const DISTANCE_STEP_METERS = 100;
+export const FEE_PER_DISTANCE_STEP_MINOR = 100;
+
 export function estimateDeliveryFeeMinor(pickup: Coordinates, dropoff: Coordinates): number {
   const meters = distanceMeters(pickup, dropoff);
-  const extraKm = meters > 500 ? Math.ceil((meters - 500) / 1000) : 0;
-  return 1_000 + extraKm * 300;
+  const distanceSteps = meters > 0 ? Math.ceil(meters / DISTANCE_STEP_METERS) : 0;
+  return BASE_DELIVERY_FEE_MINOR + distanceSteps * FEE_PER_DISTANCE_STEP_MINOR;
 }
 
 export async function fetchApi<T>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {

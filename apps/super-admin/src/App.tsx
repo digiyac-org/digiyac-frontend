@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-do
 import maplibregl from 'maplibre-gl';
 import {
   api,
+  BASE_DELIVERY_FEE_MINOR,
   CAMPUS_LANDMARKS,
   clearStoredSession,
   DEFAULT_CAMPUS_NAME,
@@ -386,7 +387,7 @@ function CampusesPricingPage() {
           <tbody>
             <tr className="text-[var(--ink)] tabular-nums">
               <td className="whitespace-nowrap px-4 py-3 font-semibold">{DEFAULT_CAMPUS_NAME}</td>
-              <td className="whitespace-nowrap px-4 py-3">{formatMinorCurrency(1_000, 'GHS')}</td>
+              <td className="whitespace-nowrap px-4 py-3">{formatMinorCurrency(BASE_DELIVERY_FEE_MINOR, 'GHS')}</td>
               <td className="whitespace-nowrap px-4 py-3">20.00%</td>
               <td className="whitespace-nowrap px-4 py-3">{formatMinorCurrency(5_000, 'GHS')}</td>
               <td className="whitespace-nowrap px-4 py-3">{surgeActive ? '1.40x' : '1.00x'}</td>
