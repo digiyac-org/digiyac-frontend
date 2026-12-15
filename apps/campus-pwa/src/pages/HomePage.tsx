@@ -10,10 +10,6 @@ import {
 import { CampusMap } from '../components/CampusMap';
 import { useSession } from '../hooks/useSession';
 
-interface HomePageProps {
-  onRequireAuth: () => void;
-}
-
 const QUICK_ERRANDS = [
   { label: 'Hostel keys', presetDescription: 'Hostel keys and student ID', paymentMode: 'ESCROW' as PaymentMode },
   { label: 'Lecture notes', presetDescription: 'Bound lecture notes and lab manual', paymentMode: 'ESCROW' as PaymentMode },
@@ -46,7 +42,7 @@ const WORKFLOW_STEPS = [
   },
 ];
 
-export function HomePage({ onRequireAuth }: HomePageProps) {
+export function HomePage() {
   const session = useSession();
   const navigate = useNavigate();
   const [pickupId, setPickupId] = useState(CAMPUS_LANDMARKS[1].id);
@@ -183,13 +179,13 @@ export function HomePage({ onRequireAuth }: HomePageProps) {
                   Check activity
                 </Link>
               ) : (
-                <button
-                  type="button"
-                  onClick={onRequireAuth}
+                <Link
+                  to="/login"
+                  state={{ from: '/' }}
                   className="text-sm font-medium text-slate-600 underline decoration-slate-300 underline-offset-6 hover:text-[#0b2230] hover:decoration-[#0b2230]"
                 >
                   Log in
-                </button>
+                </Link>
               )}
             </div>
 
@@ -432,7 +428,7 @@ export function HomePage({ onRequireAuth }: HomePageProps) {
         <div className="flex flex-col gap-8 rounded-2xl bg-[#0b2230] px-7 py-10 text-white sm:px-12 sm:py-14 lg:flex-row lg:items-center lg:justify-between">
           <div className="max-w-xl space-y-2.5">
             <h2 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-white sm:text-3xl">
-              Earn between lectures at TTU
+              Earn between lectures
             </h2>
             <p className="text-sm leading-relaxed text-sky-100/90 sm:text-base">
               Verify your student ID once, accept deliveries along your daily hostel-to-faculty walk, and keep 80% of every fee.
@@ -441,7 +437,7 @@ export function HomePage({ onRequireAuth }: HomePageProps) {
 
           <div className="flex flex-wrap items-center gap-3">
             <Link
-              to="/runner"
+              to={session ? '/runner' : '/signup?intent=courier'}
               className="pressable inline-flex min-h-11 items-center rounded-full bg-[#a9e6ff] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff]"
             >
               Apply as TTU courier

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import {
   api,
   DEFAULT_UNIVERSITY_ID,
@@ -29,7 +30,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
 
   // KYC form state
   const [matricNumber, setMatricNumber] = useState('');
-  const [bankCode, setBankCode] = useState('058');
+  const [bankCode, setBankCode] = useState('MTN');
   const [accountNumber, setAccountNumber] = useState('');
   const [idDocumentUrl, setIdDocumentUrl] = useState('');
   const [liveSelfieUrl, setLiveSelfieUrl] = useState('');
@@ -49,22 +50,30 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
     setLoading(true);
     setError(null);
     try {
-      const [walletRes, txRes, activeRes] = await Promise.all([
-        api.wallets.me('GHS'),
-        api.wallets.myTransactions('GHS'),
-        api.deliveries.runnerActive(),
-      ]);
-      setWallet(walletRes.data);
-      setTransactions(txRes.data ?? []);
-      setActiveOrders(activeRes.data ?? []);
-
+      let currentKyc: RunnerKycResponse | null = null;
       try {
         const kycRes = await api.runners.myKyc();
-        setKyc(kycRes.data);
+        currentKyc = kycRes.data;
+        setKyc(currentKyc);
         setKycMissing(false);
       } catch {
         setKyc(null);
         setKycMissing(true);
+      }
+
+      if (currentKyc?.kycStatus === 'APPROVED') {
+        const [walletRes, txRes, activeRes] = await Promise.all([
+          api.wallets.me('GHS'),
+          api.wallets.myTransactions('GHS'),
+          api.deliveries.runnerActive(),
+        ]);
+        setWallet(walletRes.data);
+        setTransactions(txRes.data ?? []);
+        setActiveOrders(activeRes.data ?? []);
+      } else {
+        setWallet(null);
+        setTransactions([]);
+        setActiveOrders([]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load courier workspace');
@@ -117,27 +126,220 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
 
   if (!session) {
     return (
-      <div className="mx-auto max-w-md rounded-2xl bg-[var(--surface)] p-6 text-center sm:p-8">
-        <h1 className="font-display text-xl font-bold text-[var(--ink)]">Campus Courier Hub</h1>
-        <p className="mt-2 text-sm text-[var(--ink-muted)]">
-          Sign in with your student account to complete courier KYC, claim campus deliveries, and track payouts.
+      <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center sm:p-8">
+        <h1 className="font-display text-2xl font-extrabold text-[#0b2230]">Deliver &amp; earn at TTU</h1>
+        <p className="mt-2 text-sm text-slate-600">
+          Keep 80% of every campus delivery fee. Create a student account and complete quick courier KYC to get started.
         </p>
-        <button
-          type="button"
-          onClick={onRequireAuth}
-          className="pressable mt-5 min-h-11 rounded-full bg-[#a9e6ff] px-6 py-2.5 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff]"
-        >
-          Sign in to continue
-        </button>
+        <div className="mt-6 flex flex-col gap-3">
+          <Link
+            to="/signup?intent=courier"
+            className="pressable inline-flex min-h-11 items-center justify-center rounded-full bg-[#a9e6ff] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+          >
+            Apply as TTU courier
+          </Link>
+          <button
+            type="button"
+            onClick={onRequireAuth}
+            className="text-xs font-semibold text-slate-600 underline decoration-slate-300 underline-offset-4 hover:text-[#0b2230]"
+          >
+            Already a courier? Log in
+          </button>
+        </div>
       </div>
     );
   }
 
-  if (loading && !wallet) {
+  if (loading && !kyc && !kycMissing) {
     return (
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="h-36 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface)] lg:col-span-5" />
-        <div className="h-48 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface)] lg:col-span-7" />
+      <div className="mx-auto max-w-lg space-y-4">
+        <div className="h-24 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface)]" />
+        <div className="h-64 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface)]" />
+      </div>
+    );
+  }
+
+  // State 1: Regular student who has NOT applied to be a courier yet
+  if (kycMissing) {
+    return (
+      <div className="mx-auto max-w-lg space-y-6">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-[#0b2230] sm:text-3xl">
+            Apply as a TTU courier
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">
+            Your account is currently set up for sending packages. Submit your student ID and payout details once to unlock the courier workspace and keep 80% per delivery.
+          </p>
+        </div>
+
+        {error && (
+          <div role="alert" className="rounded-xl bg-[var(--danger-tint)] px-3.5 py-2.5 text-xs font-medium text-[var(--danger)]">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmitKyc} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+          <div>
+            <div className="mb-1.5 text-xs font-semibold text-[#0b2230]">How will you deliver on campus?</div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {(['FOOT', 'BICYCLE', 'SCOOTER', 'BIKE'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setTransportMode(mode)}
+                  className={`pressable min-h-10 rounded-xl border py-2 text-xs font-bold ${
+                    transportMode === mode
+                      ? 'border-[#0284c7] bg-[#a9e6ff] text-[#0b2230]'
+                      : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                  }`}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="kyc-matric" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
+              TTU Student ID / Index Number
+            </label>
+            <input
+              id="kyc-matric"
+              required
+              value={matricNumber}
+              onChange={(e) => setMatricNumber(e.target.value)}
+              placeholder="e.g. 0721000123"
+              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm text-[#0b2230] placeholder:text-slate-500 outline-none focus:border-[#0284c7] focus:bg-white"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="kyc-bank" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
+                MoMo / Bank
+              </label>
+              <input
+                id="kyc-bank"
+                required
+                value={bankCode}
+                onChange={(e) => setBankCode(e.target.value)}
+                placeholder="MTN / GCB"
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm text-[#0b2230] placeholder:text-slate-500 outline-none focus:border-[#0284c7] focus:bg-white"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="kyc-account" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
+                Payout number / account
+              </label>
+              <input
+                id="kyc-account"
+                required
+                inputMode="numeric"
+                value={accountNumber}
+                onChange={(e) => setAccountNumber(e.target.value)}
+                placeholder="0241234567"
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm text-[#0b2230] placeholder:text-slate-500 outline-none focus:border-[#0284c7] focus:bg-white"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="kyc-id-url" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
+              Student ID card photo URL
+            </label>
+            <input
+              id="kyc-id-url"
+              required
+              value={idDocumentUrl}
+              onChange={(e) => setIdDocumentUrl(e.target.value)}
+              placeholder="https://..."
+              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm text-[#0b2230] placeholder:text-slate-500 outline-none focus:border-[#0284c7] focus:bg-white"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="kyc-selfie-url" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
+              Live selfie URL
+            </label>
+            <input
+              id="kyc-selfie-url"
+              required
+              value={liveSelfieUrl}
+              onChange={(e) => setLiveSelfieUrl(e.target.value)}
+              placeholder="https://..."
+              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm text-[#0b2230] placeholder:text-slate-500 outline-none focus:border-[#0284c7] focus:bg-white"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="kyc-guarantor" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
+              Campus guarantor WhatsApp phone
+            </label>
+            <input
+              id="kyc-guarantor"
+              required
+              type="tel"
+              value={guarantorPhone}
+              onChange={(e) => setGuarantorPhone(e.target.value)}
+              placeholder="+233241234567"
+              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm text-[#0b2230] placeholder:text-slate-500 outline-none focus:border-[#0284c7] focus:bg-white"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={kycSubmitting}
+            className="pressable min-h-12 w-full rounded-full bg-[#a9e6ff] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-60"
+          >
+            {kycSubmitting ? 'Submitting application...' : 'Submit courier application'}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  // State 2: Applied, waiting for admin verification (or rejected/suspended)
+  if (kyc && kyc.kycStatus !== 'APPROVED') {
+    return (
+      <div className="mx-auto max-w-lg space-y-5 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h1 className="font-display text-xl font-extrabold text-[#0b2230]">Courier application status</h1>
+            <p className="mt-1 text-sm text-slate-600">
+              {kyc.kycStatus === 'PENDING_APPROVAL'
+                ? 'Your TTU student credentials are under review. Your courier workspace unlocks as soon as an admin approves your KYC.'
+                : 'Your courier profile is not currently active for deliveries. Contact TTU campus support for details.'}
+            </p>
+          </div>
+          <KycStatusBadge status={kyc.kycStatus} />
+        </div>
+
+        <div className="space-y-2 border-t border-slate-100 pt-4 text-xs text-slate-600">
+          <div className="flex justify-between">
+            <span>Student ID</span>
+            <span className="font-semibold text-[#0b2230]">{kyc.matricNumber}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Transport mode</span>
+            <span className="font-semibold text-[#0b2230]">{kyc.transportMode}</span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 pt-2">
+          <Link
+            to="/send"
+            className="pressable inline-flex min-h-10 items-center rounded-full bg-[#a9e6ff] px-5 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+          >
+            Send a package
+          </Link>
+          <button
+            type="button"
+            onClick={() => void loadCourierWorkspace()}
+            className="pressable inline-flex min-h-10 items-center rounded-full border border-slate-200 px-5 text-xs font-semibold text-[#0b2230] hover:bg-slate-50"
+          >
+            Check status
+          </button>
+        </div>
       </div>
     );
   }
@@ -189,7 +391,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
             </div>
           )}
 
-          {kyc ? (
+          {kyc && (
             <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
               <div className="min-w-0">
                 <div className="truncate text-xs font-semibold text-[var(--ink)]">
@@ -201,89 +403,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
               </div>
               <KycStatusBadge status={kyc.kycStatus} />
             </div>
-          ) : kycMissing ? (
-            <form onSubmit={handleSubmitKyc} className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 sm:p-5">
-              <div>
-                <h2 className="text-sm font-semibold text-[var(--ink)]">Apply as a Campus Courier</h2>
-                <p className="text-xs text-[var(--ink-muted)]">
-                  Submit your student credentials once for verification.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                {(['FOOT', 'BICYCLE', 'SCOOTER', 'BIKE'] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => setTransportMode(mode)}
-                    className={`pressable min-h-10 rounded-xl border py-2 text-[11px] font-bold ${
-                      transportMode === mode
-                        ? 'border-[#0284c7] bg-[#a9e6ff] text-[#0b2230]'
-                        : 'border-slate-200 text-slate-600'
-                    }`}
-                  >
-                    {mode}
-                  </button>
-                ))}
-              </div>
-
-              <input
-                required
-                value={matricNumber}
-                onChange={(e) => setMatricNumber(e.target.value)}
-                placeholder="Student ID (e.g. 10948210)"
-                className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
-              />
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <input
-                  required
-                  inputMode="numeric"
-                  value={bankCode}
-                  onChange={(e) => setBankCode(e.target.value)}
-                  placeholder="Bank code"
-                  className="rounded-xl border border-[var(--border)] px-3 py-2 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
-                />
-                <input
-                  required
-                  inputMode="numeric"
-                  value={accountNumber}
-                  onChange={(e) => setAccountNumber(e.target.value)}
-                  placeholder="10-digit account"
-                  className="rounded-xl border border-[var(--border)] px-3 py-2 text-[var(--ink)] outline-none focus:border-[var(--brand)] sm:col-span-2"
-                />
-              </div>
-              <input
-                required
-                value={idDocumentUrl}
-                onChange={(e) => setIdDocumentUrl(e.target.value)}
-                placeholder="Student ID card URL"
-                className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
-              />
-              <input
-                required
-                value={liveSelfieUrl}
-                onChange={(e) => setLiveSelfieUrl(e.target.value)}
-                placeholder="Live selfie URL"
-                className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
-              />
-              <input
-                required
-                type="tel"
-                value={guarantorPhone}
-                onChange={(e) => setGuarantorPhone(e.target.value)}
-                placeholder="Campus guarantor phone"
-                className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
-              />
-
-              <button
-                type="submit"
-                disabled={kycSubmitting}
-                className="pressable min-h-11 w-full rounded-full bg-[#a9e6ff] px-4 py-2.5 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-60"
-              >
-                {kycSubmitting ? 'Submitting KYC...' : 'Submit courier KYC'}
-              </button>
-            </form>
-          ) : null}
+          )}
 
           {kyc?.kycStatus === 'APPROVED' && (
             <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 sm:p-5">

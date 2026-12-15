@@ -5,6 +5,7 @@ import { AuthSheet } from './components/AuthSheet';
 import { BrandLogo } from './components/BrandLogo';
 import { useSession } from './hooks/useSession';
 import { ActivityPage } from './pages/ActivityPage';
+import { AuthPage } from './pages/AuthPage';
 import { CourierHubPage } from './pages/CourierHubPage';
 import { HomePage } from './pages/HomePage';
 import { SendPackagePage } from './pages/SendPackagePage';
@@ -21,10 +22,22 @@ function AppShell() {
     setAuthOpen(true);
   }
 
+  const isAuthRoute = location.pathname === '/login' || location.pathname === '/signup';
   const isHome = location.pathname === '/';
   const isSend = location.pathname.startsWith('/send');
   const isOrders = location.pathname.startsWith('/orders') || location.pathname.startsWith('/d/');
   const isCourier = location.pathname.startsWith('/runner');
+  const isCourierRole =
+    session?.user.role === 'RUNNER' || session?.user.role === 'ADMIN' || session?.user.role === 'SUPER_ADMIN';
+
+  if (isAuthRoute) {
+    return (
+      <Routes>
+        <Route path="/login" element={<AuthPage initialMode="login" />} />
+        <Route path="/signup" element={<AuthPage initialMode="register" />} />
+      </Routes>
+    );
+  }
 
   return (
     <div className="safe-x flex min-h-dvh flex-col bg-white text-[#0b2230]">
@@ -50,13 +63,23 @@ function AppShell() {
               >
                 Activity
               </Link>
-              <Link
-                to="/runner"
-                className={`pressable py-1 text-sm ${isCourier ? 'font-bold text-[#0b2230]' : 'font-medium text-slate-500 hover:text-[#0b2230]'
-                  }`}
-              >
-                Courier
-              </Link>
+              {isCourierRole ? (
+                <Link
+                  to="/runner"
+                  className={`pressable py-1 text-sm ${isCourier ? 'font-bold text-[#0b2230]' : 'font-medium text-slate-500 hover:text-[#0b2230]'
+                    }`}
+                >
+                  Courier
+                </Link>
+              ) : (
+                <Link
+                  to={session ? '/runner' : '/signup?intent=courier'}
+                  className={`pressable py-1 text-sm ${isCourier ? 'font-bold text-[#0b2230]' : 'font-medium text-slate-500 hover:text-[#0b2230]'
+                    }`}
+                >
+                  Become a courier
+                </Link>
+              )}
             </nav>
           </div>
 
@@ -76,20 +99,20 @@ function AppShell() {
               </>
             ) : (
               <>
-                <button
-                  type="button"
-                  onClick={() => openAuth('login')}
+                <Link
+                  to="/login"
+                  state={{ from: location.pathname }}
                   className="pressable inline-flex min-h-10 items-center px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0b2230]"
                 >
                   Log in
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openAuth('register')}
+                </Link>
+                <Link
+                  to="/signup"
+                  state={{ from: location.pathname }}
                   className="pressable inline-flex min-h-10 items-center rounded-full bg-[#a9e6ff] px-5 py-2 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff]"
                 >
                   Sign up
-                </button>
+                </Link>
               </>
             )}
           </div>
@@ -104,7 +127,7 @@ function AppShell() {
         }
       >
         <Routes>
-          <Route path="/" element={<HomePage onRequireAuth={() => openAuth('login')} />} />
+          <Route path="/" element={<HomePage />} />
           <Route path="/send" element={<SendPackagePage onRequireAuth={() => openAuth('login')} />} />
           <Route path="/orders" element={<ActivityPage onRequireAuth={() => openAuth('login')} />} />
           <Route path="/d/:code" element={<TrackingPage />} />
@@ -126,8 +149,8 @@ function AppShell() {
             <Link to="/orders" className="hover:text-[#0b2230]">
               Activity
             </Link>
-            <Link to="/runner" className="hover:text-[#0b2230]">
-              Courier
+            <Link to={session ? '/runner' : '/signup?intent=courier'} className="hover:text-[#0b2230]">
+              {isCourierRole ? 'Courier Hub' : 'Become a courier'}
             </Link>
             <a href="/#campus-radar" className="hover:text-[#0b2230]">
               Campus map
@@ -139,7 +162,8 @@ function AppShell() {
 
       <nav
         aria-label="Mobile navigation"
-        className="safe-bottom fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-slate-100 bg-white/95 backdrop-blur-md md:hidden"
+        className={`safe-bottom fixed inset-x-0 bottom-0 z-30 grid border-t border-slate-100 bg-white/95 backdrop-blur-md md:hidden ${isCourierRole ? 'grid-cols-4' : 'grid-cols-3'
+          }`}
       >
         <Link
           to="/"
@@ -162,13 +186,15 @@ function AppShell() {
         >
           Activity
         </Link>
-        <Link
-          to="/runner"
-          className={`pressable flex min-h-12 items-center justify-center text-xs font-semibold ${isCourier ? 'text-[#0b2230]' : 'text-slate-500'
-            }`}
-        >
-          Courier
-        </Link>
+        {isCourierRole && (
+          <Link
+            to="/runner"
+            className={`pressable flex min-h-12 items-center justify-center text-xs font-semibold ${isCourier ? 'text-[#0b2230]' : 'text-slate-500'
+              }`}
+          >
+            Courier
+          </Link>
+        )}
       </nav>
 
       <AuthSheet open={authOpen} initialMode={authMode} onClose={() => setAuthOpen(false)} />
