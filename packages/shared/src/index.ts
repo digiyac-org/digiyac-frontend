@@ -251,6 +251,72 @@ export interface PlatformFinanceSnapshot {
   gatewayClearingMinor: number;
 }
 
+export interface UniversityResponse {
+  id: string;
+  name: string;
+  slug: string;
+  currency: string;
+  baseFeeMinor: number;
+  commissionBps: number;
+  debtLimitMinor: number;
+  surgeMultiplier: number;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface CampusLandmarkResponse {
+  id: string;
+  universityId: string;
+  name: string;
+  zoneCode: string;
+  lat: number;
+  lng: number;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface UpdateUniversityPricingRequest {
+  baseFeeMinor?: number;
+  commissionBps?: number;
+  debtLimitMinor?: number;
+  surgeMultiplier?: number;
+  active?: boolean;
+}
+
+export interface CreateLandmarkRequest {
+  name: string;
+  zoneCode: string;
+  lat: number;
+  lng: number;
+}
+
+export interface RunnerPresenceRequest {
+  universityId: string;
+  lat: number;
+  lng: number;
+}
+
+export interface RunnerPresenceResponse {
+  runnerId: string;
+  universityId: string;
+  online: boolean;
+  cashBlocked: boolean;
+  heartbeatExpiresAt: string | null;
+}
+
+export interface DispatchOfferResponse {
+  offerId: string;
+  orderId: string;
+  universityId: string;
+  runnerId: string;
+  pickupLat: number;
+  pickupLng: number;
+  paymentMode: PaymentMode;
+  deliveryFeeMinor: number;
+  distanceMeters: number;
+  expiresAt: string;
+}
+
 const SESSION_STORAGE_KEY = 'digiyac.auth.session.v1';
 const SESSION_EVENT = 'digiyac:session';
 
@@ -436,5 +502,46 @@ export const api = {
       fetchApi<AdminRunnerKycView>(`/api/v1/admin/runners/kyc/${encodeURIComponent(userId)}/suspend`, {
         method: 'POST',
       }),
+  },
+  campuses: {
+    listActive: () => fetchApi<UniversityResponse[]>('/api/v1/campuses'),
+    listAll: () => fetchApi<UniversityResponse[]>('/api/v1/campuses/all'),
+    updatePricing: (universityId: string, body: UpdateUniversityPricingRequest) =>
+      fetchApi<UniversityResponse>(`/api/v1/campuses/${encodeURIComponent(universityId)}/pricing`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+    listLandmarks: (universityId: string) =>
+      fetchApi<CampusLandmarkResponse[]>(`/api/v1/campuses/${encodeURIComponent(universityId)}/landmarks`),
+    createLandmark: (universityId: string, body: CreateLandmarkRequest) =>
+      fetchApi<CampusLandmarkResponse>(`/api/v1/campuses/${encodeURIComponent(universityId)}/landmarks`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    deactivateLandmark: (universityId: string, landmarkId: string) =>
+      fetchApi<null>(
+        `/api/v1/campuses/${encodeURIComponent(universityId)}/landmarks/${encodeURIComponent(landmarkId)}`,
+        { method: 'DELETE' },
+      ),
+  },
+  dispatch: {
+    goOnline: (body: RunnerPresenceRequest) =>
+      fetchApi<RunnerPresenceResponse>('/api/v1/dispatch/presence/online', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    heartbeat: (body: RunnerPresenceRequest) =>
+      fetchApi<RunnerPresenceResponse>('/api/v1/dispatch/presence/heartbeat', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    goOffline: (universityId: string) =>
+      fetchApi<RunnerPresenceResponse>(
+        `/api/v1/dispatch/presence/offline?universityId=${encodeURIComponent(universityId)}`,
+        { method: 'POST' },
+      ),
+    myOffers: () => fetchApi<DispatchOfferResponse[]>('/api/v1/dispatch/offers/my'),
+    declineOffer: (offerId: string) =>
+      fetchApi<null>(`/api/v1/dispatch/offers/${encodeURIComponent(offerId)}/decline`, { method: 'POST' }),
   },
 };

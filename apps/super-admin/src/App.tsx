@@ -13,10 +13,12 @@ import {
   subscribeSession,
   type AdminRunnerKycView,
   type AuthTokenResponse,
+  type CampusLandmarkResponse,
   type DeliveryOrderResponse,
   type PlatformFinanceSnapshot,
   type PublicTrackingResponse,
   type RunnerKycStatus,
+  type UniversityResponse,
 } from '@digiyac/shared';
 
 const MAPBOX_TOKEN = (import.meta.env.VITE_MAPBOX_TOKEN as string | undefined)?.trim() ?? '';
@@ -550,30 +552,132 @@ function CourierKycQueuePage() {
 }
 
 function CampusesPricingPage() {
-  const [surgeActive, setSurgeActive] = useState(false);
+  const session = useAdminSession();
+  const [campuses, setCampuses] = useState<UniversityResponse[]>([]);
+  const [selectedCampusId, setSelectedCampusId] = useState<string | null>(null);
+  const [landmarks, setLandmarks] = useState<CampusLandmarkResponse[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const [newName, setNewName] = useState('');
+  const [newZone, setNewZone] = useState('Academic');
+  const [newLat, setNewLat] = useState('4.9091');
+  const [newLng, setNewLng] = useState('-1.7564');
+
+  async function loadCampuses() {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = session ? await api.campuses.listAll() : await api.campuses.listActive();
+      const rows = res.data ?? [];
+      setCampuses(rows);
+      if (rows.length > 0 && !selectedCampusId) {
+        setSelectedCampusId(rows[0].id);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load campuses');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function loadLandmarks(campusId: string) {
+    try {
+      const res = await api.campuses.listLandmarks(campusId);
+      setLandmarks(res.data ?? []);
+    } catch {
+      setLandmarks([]);
+    }
+  }
+
+  useEffect(() => {
+    void loadCampuses();
+  }, [session?.user.id]);
+
+  useEffect(() => {
+    if (selectedCampusId) {
+      void loadLandmarks(selectedCampusId);
+    }
+  }, [selectedCampusId]);
+
+  async function handleToggleSurge(campus: UniversityResponse) {
+    if (!session) return;
+    setBusyId(campus.id);
+    setError(null);
+    const nextSurge = Number(campus.surgeMultiplier) > 1 ? 1.0 : 1.4;
+    try {
+      await api.campuses.updatePricing(campus.id, { surgeMultiplier: nextSurge });
+      await loadCampuses();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update surge multiplier');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleAddLandmark(e: FormEvent) {
+    e.preventDefault();
+    if (!session || !selectedCampusId) return;
+    setBusyId('add-landmark');
+    setError(null);
+    try {
+      await api.campuses.createLandmark(selectedCampusId, {
+        name: newName.trim(),
+        zoneCode: newZone.trim(),
+        lat: Number(newLat),
+        lng: Number(newLng),
+      });
+      setNewName('');
+      await loadLandmarks(selectedCampusId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to create landmark');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleDeactivateLandmark(landmarkId: string) {
+    if (!session || !selectedCampusId) return;
+    setBusyId(landmarkId);
+    setError(null);
+    try {
+      await api.campuses.deactivateLandmark(selectedCampusId, landmarkId);
+      await loadLandmarks(selectedCampusId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to remove landmark');
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[var(--ink)]">Campuses, Landmarks &amp; Surge</h1>
-          <p className="text-sm text-[var(--ink-muted)]">
-            Base delivery fees, platform commission bps, and demand surge multipliers.
+          <h1 className="font-display text-2xl font-extrabold text-[var(--ink)]">Campuses, Landmarks &amp; Surge</h1>
+          <p className="mt-0.5 text-sm text-[var(--ink-muted)]">
+            Live PostGIS campus pricing, commission rates, debt limits, and demand surge multipliers.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => setSurgeActive((prev) => !prev)}
-          className={`pressable rounded-full px-4 py-2 text-xs font-bold ${
-            surgeActive ? 'bg-[var(--warn)] text-white' : 'bg-[#a9e6ff] text-[#0b2230] hover:bg-[#8fdcff]'
-          }`}
+          disabled={loading}
+          onClick={() => void loadCampuses()}
+          className="pressable hover-surface rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-xs font-bold text-[var(--ink)]"
         >
-          {surgeActive ? 'Rain Surge Active (1.40x)' : 'Enable 1.40x Rain Surge'}
+          {loading ? 'Refreshing...' : 'Refresh'}
         </button>
       </div>
 
+      {error && (
+        <div role="alert" className="rounded-xl bg-[var(--danger-tint)] px-3.5 py-2.5 text-xs font-medium text-[var(--danger)]">
+          {error}
+        </div>
+      )}
+
       <div className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--bg)]">
-        <table className="w-full min-w-[540px] text-left text-xs">
+        <table className="w-full min-w-[640px] text-left text-xs">
           <thead className="border-b border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]">
             <tr>
               <th className="whitespace-nowrap px-4 py-2.5 font-semibold">Campus</th>
@@ -581,19 +685,155 @@ function CampusesPricingPage() {
               <th className="whitespace-nowrap px-4 py-2.5 font-semibold">Commission</th>
               <th className="whitespace-nowrap px-4 py-2.5 font-semibold">Debt Limit</th>
               <th className="whitespace-nowrap px-4 py-2.5 font-semibold">Multiplier</th>
+              <th className="whitespace-nowrap px-4 py-2.5 text-right font-semibold">Surge Control</th>
             </tr>
           </thead>
-          <tbody>
-            <tr className="text-[var(--ink)] tabular-nums">
-              <td className="whitespace-nowrap px-4 py-3 font-semibold">{DEFAULT_CAMPUS_NAME}</td>
-              <td className="whitespace-nowrap px-4 py-3">{formatMinorCurrency(BASE_DELIVERY_FEE_MINOR, 'GHS')}</td>
-              <td className="whitespace-nowrap px-4 py-3">20.00%</td>
-              <td className="whitespace-nowrap px-4 py-3">{formatMinorCurrency(5_000, 'GHS')}</td>
-              <td className="whitespace-nowrap px-4 py-3">{surgeActive ? '1.40x' : '1.00x'}</td>
-            </tr>
+          <tbody className="divide-y divide-[var(--border)]">
+            {campuses.length === 0 ? (
+              <tr className="text-[var(--ink)] tabular-nums">
+                <td className="whitespace-nowrap px-4 py-3 font-semibold">{DEFAULT_CAMPUS_NAME}</td>
+                <td className="whitespace-nowrap px-4 py-3">{formatMinorCurrency(BASE_DELIVERY_FEE_MINOR, 'GHS')}</td>
+                <td className="whitespace-nowrap px-4 py-3">20.00%</td>
+                <td className="whitespace-nowrap px-4 py-3">{formatMinorCurrency(5_000, 'GHS')}</td>
+                <td className="whitespace-nowrap px-4 py-3">1.00x</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right text-[var(--ink-muted)]">API offline</td>
+              </tr>
+            ) : (
+              campuses.map((campus) => {
+                const surgeOn = Number(campus.surgeMultiplier) > 1;
+                return (
+                  <tr
+                    key={campus.id}
+                    onClick={() => setSelectedCampusId(campus.id)}
+                    className={`cursor-pointer text-[var(--ink)] tabular-nums ${
+                      selectedCampusId === campus.id ? 'bg-[var(--brand-tint)]/40' : 'hover:bg-[var(--surface)]'
+                    }`}
+                  >
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <div className="font-semibold">{campus.name}</div>
+                      <div className="text-[11px] text-[var(--ink-muted)]">{campus.slug}</div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      {formatMinorCurrency(campus.baseFeeMinor, campus.currency)}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">{(campus.commissionBps / 100).toFixed(2)}%</td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      {formatMinorCurrency(campus.debtLimitMinor, campus.currency)}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 font-semibold">
+                      {Number(campus.surgeMultiplier).toFixed(2)}x
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                      {session ? (
+                        <button
+                          type="button"
+                          disabled={busyId === campus.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleToggleSurge(campus);
+                          }}
+                          className={`pressable rounded-full px-3.5 py-1.5 text-[11px] font-bold disabled:opacity-50 ${
+                            surgeOn ? 'bg-[var(--warn)] text-white' : 'bg-[#a9e6ff] text-[#0b2230] hover:bg-[#8fdcff]'
+                          }`}
+                        >
+                          {surgeOn ? 'Reset to 1.00x' : 'Enable 1.40x Surge'}
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-[var(--ink-muted)]">Sign in to edit</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </table>
       </div>
+
+      {selectedCampusId && (
+        <div className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[var(--ink)]">Verified Campus Landmarks ({landmarks.length})</h2>
+              <p className="text-xs text-[var(--ink-muted)]">
+                PostGIS WGS-84 coordinates served to students, couriers, and dispatch pricing.
+              </p>
+            </div>
+          </div>
+
+          {session && (
+            <form onSubmit={handleAddLandmark} className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+              <input
+                required
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="Landmark name"
+                className="rounded-xl border border-[var(--border)] px-3 py-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)] sm:col-span-2"
+              />
+              <input
+                required
+                value={newZone}
+                onChange={(e) => setNewZone(e.target.value)}
+                placeholder="Zone (Hostels / Academic)"
+                className="rounded-xl border border-[var(--border)] px-3 py-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+              />
+              <div className="grid grid-cols-2 gap-1.5">
+                <input
+                  required
+                  type="number"
+                  step="any"
+                  value={newLat}
+                  onChange={(e) => setNewLat(e.target.value)}
+                  placeholder="Lat"
+                  className="rounded-xl border border-[var(--border)] px-2.5 py-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+                />
+                <input
+                  required
+                  type="number"
+                  step="any"
+                  value={newLng}
+                  onChange={(e) => setNewLng(e.target.value)}
+                  placeholder="Lng"
+                  className="rounded-xl border border-[var(--border)] px-2.5 py-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={busyId === 'add-landmark' || !newName.trim()}
+                className="pressable rounded-full bg-[#a9e6ff] px-4 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-50"
+              >
+                Add landmark
+              </button>
+            </form>
+          )}
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {landmarks.map((lm) => (
+              <div
+                key={lm.id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="truncate font-semibold text-[var(--ink)]">{lm.name}</div>
+                  <div className="text-[11px] text-[var(--ink-muted)] tabular-nums">
+                    {lm.zoneCode} · {lm.lat.toFixed(5)}, {lm.lng.toFixed(5)}
+                  </div>
+                </div>
+                {session && (
+                  <button
+                    type="button"
+                    disabled={busyId === lm.id}
+                    onClick={() => void handleDeactivateLandmark(lm.id)}
+                    className="shrink-0 text-[11px] font-semibold text-[var(--danger)] hover:underline disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -2,10 +2,13 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   api,
+  CAMPUS_LANDMARKS,
   DEFAULT_UNIVERSITY_ID,
   formatMinorCurrency,
   type DeliveryOrderResponse,
+  type DispatchOfferResponse,
   type RunnerKycResponse,
+  type RunnerPresenceResponse,
   type TransportMode,
   type WalletSummaryResponse,
   type WalletTransactionResponse,
@@ -44,6 +47,11 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
   const [photoUrlByOrder, setPhotoUrlByOrder] = useState<Record<string, string>>({});
   const [otpByOrder, setOtpByOrder] = useState<Record<string, string>>({});
   const [busyAction, setBusyAction] = useState(false);
+
+  // Live dispatch presence & offers state (BE-06)
+  const [presence, setPresence] = useState<RunnerPresenceResponse | null>(null);
+  const [offers, setOffers] = useState<DispatchOfferResponse[]>([]);
+  const [presenceBusy, setPresenceBusy] = useState(false);
 
   async function loadCourierWorkspace() {
     if (!session) return;
@@ -85,6 +93,73 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
   useEffect(() => {
     void loadCourierWorkspace();
   }, [session?.user.id]);
+
+  function resolveCourierCoords(): Promise<{ lat: number; lng: number }> {
+    const fallback = CAMPUS_LANDMARKS[0]?.coords ?? { lat: 4.9091148, lng: -1.7564459 };
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      return Promise.resolve(fallback);
+    }
+    return new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => resolve(fallback),
+        { enableHighAccuracy: true, timeout: 4000, maximumAge: 15_000 },
+      );
+    });
+  }
+
+  async function handleToggleOnline() {
+    if (!session) return;
+    const universityId = session.user.universityId ?? DEFAULT_UNIVERSITY_ID;
+    setPresenceBusy(true);
+    setError(null);
+    try {
+      if (presence?.online) {
+        const res = await api.dispatch.goOffline(universityId);
+        setPresence(res.data);
+        setOffers([]);
+      } else {
+        const coords = await resolveCourierCoords();
+        const res = await api.dispatch.goOnline({ universityId, lat: coords.lat, lng: coords.lng });
+        setPresence(res.data);
+        const offersRes = await api.dispatch.myOffers();
+        setOffers(offersRes.data ?? []);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update courier availability');
+    } finally {
+      setPresenceBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!presence?.online || !session) return;
+    const universityId = session.user.universityId ?? DEFAULT_UNIVERSITY_ID;
+
+    const offerInterval = window.setInterval(async () => {
+      try {
+        const res = await api.dispatch.myOffers();
+        setOffers(res.data ?? []);
+      } catch {
+        // ignore transient polling errors
+      }
+    }, 5_000);
+
+    const heartbeatInterval = window.setInterval(async () => {
+      try {
+        const coords = await resolveCourierCoords();
+        const res = await api.dispatch.heartbeat({ universityId, lat: coords.lat, lng: coords.lng });
+        if (res.data) setPresence(res.data);
+      } catch {
+        // ignore transient heartbeat errors
+      }
+    }, 45_000);
+
+    return () => {
+      window.clearInterval(offerInterval);
+      window.clearInterval(heartbeatInterval);
+    };
+  }, [presence?.online, session?.user.id]);
 
   async function handleSubmitKyc(e: FormEvent) {
     e.preventDefault();
@@ -402,6 +477,90 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                 </div>
               </div>
               <KycStatusBadge status={kyc.kycStatus} />
+            </div>
+          )}
+
+          {kyc?.kycStatus === 'APPROVED' && (
+            <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-[var(--ink)]">Live Dispatch Radar</h2>
+                  <p className="text-xs text-[var(--ink-muted)]">
+                    {presence?.online
+                      ? 'Online at TTU. Receiving nearby 20-second parcel offers.'
+                      : 'Go online to share your campus location and receive live offers.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={presenceBusy}
+                  onClick={() => void handleToggleOnline()}
+                  className={`pressable shrink-0 min-h-10 rounded-full px-4 py-2 text-xs font-bold disabled:opacity-50 ${
+                    presence?.online
+                      ? 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-slate-100'
+                      : 'bg-[#a9e6ff] text-[#0b2230] hover:bg-[#8fdcff]'
+                  }`}
+                >
+                  {presenceBusy ? 'Updating...' : presence?.online ? 'Go offline' : 'Go online'}
+                </button>
+              </div>
+
+              {presence?.online && presence.cashBlocked && (
+                <div className="rounded-xl bg-[var(--warn-tint)] px-3 py-2 text-[11px] font-medium text-[var(--warn)]">
+                  Pay-on-delivery offers are paused until your commission balance is cleared. Prepaid escrow trips remain active.
+                </div>
+              )}
+
+              {presence?.online && offers.length > 0 && (
+                <div className="space-y-2 border-t border-[var(--border)] pt-3">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+                    Incoming Offers ({offers.length})
+                  </div>
+                  {offers.map((offer) => (
+                    <div
+                      key={offer.offerId}
+                      className="space-y-2 rounded-xl border border-[#0284c7]/30 bg-[#a9e6ff]/15 p-3 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-[var(--ink)] tabular-nums">
+                          {formatMinorCurrency(offer.deliveryFeeMinor, 'GHS')} · {offer.paymentMode}
+                        </span>
+                        <span className="text-[11px] font-medium text-[var(--ink-muted)] tabular-nums">
+                          {Math.round(offer.distanceMeters)}m away
+                        </span>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() =>
+                            void runTripAction(async () => {
+                              await api.deliveries.accept(offer.orderId);
+                              setOffers((prev) => prev.filter((item) => item.offerId !== offer.offerId));
+                            })
+                          }
+                          className="pressable flex-1 rounded-full bg-[#a9e6ff] py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-50"
+                        >
+                          Accept delivery
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() =>
+                            void runTripAction(async () => {
+                              await api.dispatch.declineOffer(offer.offerId);
+                              setOffers((prev) => prev.filter((item) => item.offerId !== offer.offerId));
+                            })
+                          }
+                          className="pressable rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-xs font-semibold text-[var(--ink)] disabled:opacity-50"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
