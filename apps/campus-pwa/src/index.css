@@ -135,6 +135,22 @@ a,
   }
 }
 
+.dash-enter {
+  animation: dashFadeUp 220ms var(--ease-out) both;
+}
+
+@keyframes dashFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .safe-top {
   padding-top: env(safe-area-inset-top, 0px);
 }
@@ -179,7 +195,8 @@ a,
 @media (prefers-reduced-motion: reduce) {
 
   .pressable,
-  .sheet-enter {
+  .sheet-enter,
+  .dash-enter {
     animation: none;
     transition: opacity 150ms ease;
   }
