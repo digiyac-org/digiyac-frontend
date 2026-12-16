@@ -8,6 +8,7 @@ import {
   type PaymentMode,
 } from '@digiyac/shared';
 import { CampusMap } from '../components/CampusMap';
+import { LocationSearchInput, type SelectedLocation } from '../components/LocationSearchInput';
 import { useSession } from '../hooks/useSession';
 
 const QUICK_ERRANDS = [
@@ -45,14 +46,20 @@ const WORKFLOW_STEPS = [
 export function HomePage() {
   const session = useSession();
   const navigate = useNavigate();
-  const [pickupId, setPickupId] = useState(CAMPUS_LANDMARKS[1].id);
-  const [dropoffId, setDropoffId] = useState(CAMPUS_LANDMARKS[2].id);
+  const [pickup, setPickup] = useState<SelectedLocation>({
+    id: CAMPUS_LANDMARKS[1].id,
+    name: CAMPUS_LANDMARKS[1].name,
+    coords: CAMPUS_LANDMARKS[1].coords,
+  });
+  const [dropoff, setDropoff] = useState<SelectedLocation>({
+    id: CAMPUS_LANDMARKS[2].id,
+    name: CAMPUS_LANDMARKS[2].name,
+    coords: CAMPUS_LANDMARKS[2].coords,
+  });
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('ESCROW');
   const [activeStep, setActiveStep] = useState<0 | 1 | 2>(0);
   const [trackCode, setTrackCode] = useState('');
 
-  const pickup = CAMPUS_LANDMARKS.find((l) => l.id === pickupId) ?? CAMPUS_LANDMARKS[1];
-  const dropoff = CAMPUS_LANDMARKS.find((l) => l.id === dropoffId) ?? CAMPUS_LANDMARKS[2];
   const feeMinor = estimateDeliveryFeeMinor(pickup.coords, dropoff.coords);
   const courierShareMinor = Math.round(feeMinor * 0.8);
   const platformFeeMinor = feeMinor - courierShareMinor;
@@ -79,60 +86,30 @@ export function HomePage() {
               Keys, notes, or parcels across TTU, Takoradi by verified student couriers.
             </p>
 
-            {/* Tight Route Composer */}
+            {/* Tight Route Composer with Live Search & GPS */}
             <div className="relative mt-8 space-y-2.5">
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute top-6 bottom-6 left-[21px] z-10 w-px bg-slate-200"
               />
 
-              <div className="relative flex h-12 items-center gap-3 rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 text-[#0b2230] focus-within:border-[#0284c7] focus-within:bg-white">
-                <span
-                  aria-hidden="true"
-                  className="relative z-20 flex h-2.5 w-2.5 shrink-0 rounded-full border-[2.5px] border-[#0b2230] bg-white"
-                />
-                <select
-                  aria-label="Pickup location"
-                  value={pickupId}
-                  onChange={(e) => setPickupId(e.target.value)}
-                  className="min-w-0 flex-1 appearance-none bg-transparent text-sm font-semibold text-[#0b2230] outline-none"
-                >
-                  {CAMPUS_LANDMARKS.map((lm) => (
-                    <option key={lm.id} value={lm.id}>
-                      {lm.name} ({lm.zone})
-                    </option>
-                  ))}
-                </select>
-                <Link
-                  to="/send"
-                  state={{ pickupId: pickup.id, dropoffId: dropoff.id, paymentMode }}
-                  aria-label="Open map pin selector"
-                  className="shrink-0 p-1 text-slate-500 hover:text-[#0b2230]"
-                >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path d="M21 3L3 10.53v.98l6.84 2.65L12.48 21h.98L21 3z" />
-                  </svg>
-                </Link>
-              </div>
+              <LocationSearchInput
+                label="Pickup location"
+                value={pickup}
+                onChange={setPickup}
+                markerShape="circle"
+                variant="boxed"
+                placeholder="Pickup hall or Takoradi address"
+              />
 
-              <div className="relative flex h-12 items-center gap-3 rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 text-[#0b2230] focus-within:border-[#0284c7] focus-within:bg-white">
-                <span
-                  aria-hidden="true"
-                  className="relative z-20 h-2.5 w-2.5 shrink-0 border-[2.5px] border-[#0284c7] bg-white"
-                />
-                <select
-                  aria-label="Drop-off location"
-                  value={dropoffId}
-                  onChange={(e) => setDropoffId(e.target.value)}
-                  className="min-w-0 flex-1 appearance-none bg-transparent text-sm font-semibold text-[#0b2230] outline-none"
-                >
-                  {CAMPUS_LANDMARKS.map((lm) => (
-                    <option key={lm.id} value={lm.id}>
-                      {lm.name} ({lm.zone})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <LocationSearchInput
+                label="Drop-off location"
+                value={dropoff}
+                onChange={setDropoff}
+                markerShape="square"
+                variant="boxed"
+                placeholder="Drop-off hall or Takoradi address"
+              />
             </div>
 
             {/* Quiet Payment Mode Switch */}
@@ -165,7 +142,15 @@ export function HomePage() {
             <div className="mt-7 flex flex-wrap items-center gap-6">
               <Link
                 to="/send"
-                state={{ pickupId: pickup.id, dropoffId: dropoff.id, paymentMode }}
+                state={{
+                  pickupId: pickup.id,
+                  pickupLabel: pickup.name,
+                  pickupCoords: pickup.coords,
+                  dropoffId: dropoff.id,
+                  dropoffLabel: dropoff.name,
+                  dropoffCoords: dropoff.coords,
+                  paymentMode,
+                }}
                 className="pressable inline-flex min-h-12 items-center justify-center rounded-full bg-[#a9e6ff] px-7 text-sm font-bold text-[#0b2230] tabular-nums hover:bg-[#8fdcff]"
               >
                 See fee · {formatMinorCurrency(feeMinor, 'GHS')}
@@ -198,7 +183,11 @@ export function HomePage() {
                     to="/send"
                     state={{
                       pickupId: pickup.id,
+                      pickupLabel: pickup.name,
+                      pickupCoords: pickup.coords,
                       dropoffId: dropoff.id,
+                      dropoffLabel: dropoff.name,
+                      dropoffCoords: dropoff.coords,
                       paymentMode: errand.paymentMode,
                       presetDescription: errand.presetDescription,
                     }}

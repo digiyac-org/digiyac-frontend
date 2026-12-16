@@ -13,6 +13,7 @@ import {
   type PaymentMode,
 } from '@digiyac/shared';
 import { CampusMap } from '../components/CampusMap';
+import { LocationSearchInput } from '../components/LocationSearchInput';
 import { useSession } from '../hooks/useSession';
 
 interface SendPackagePageProps {
@@ -21,9 +22,15 @@ interface SendPackagePageProps {
 
 interface RoutePrefillState {
   pickupId?: string;
+  pickupLabel?: string;
+  pickupCoords?: Coordinates;
   dropoffId?: string;
+  dropoffLabel?: string;
+  dropoffCoords?: Coordinates;
   paymentMode?: PaymentMode;
   presetDescription?: string;
+  receiverName?: string;
+  receiverPhone?: string;
 }
 
 const PACKAGE_PRESETS = [
@@ -41,12 +48,12 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
   const initialDropoff = CAMPUS_LANDMARKS.find((l) => l.id === prefill?.dropoffId) ?? CAMPUS_LANDMARKS[2];
 
   const [activePinMode, setActivePinMode] = useState<'pickup' | 'dropoff'>('dropoff');
-  const [pickupPin, setPickupPin] = useState<Coordinates>(initialPickup.coords);
-  const [dropoffPin, setDropoffPin] = useState<Coordinates>(initialDropoff.coords);
-  const [pickupLabel, setPickupLabel] = useState(initialPickup.name);
-  const [dropoffLabel, setDropoffLabel] = useState(initialDropoff.name);
-  const [receiverName, setReceiverName] = useState('');
-  const [receiverPhone, setReceiverPhone] = useState('');
+  const [pickupPin, setPickupPin] = useState<Coordinates>(prefill?.pickupCoords ?? initialPickup.coords);
+  const [dropoffPin, setDropoffPin] = useState<Coordinates>(prefill?.dropoffCoords ?? initialDropoff.coords);
+  const [pickupLabel, setPickupLabel] = useState(prefill?.pickupLabel ?? initialPickup.name);
+  const [dropoffLabel, setDropoffLabel] = useState(prefill?.dropoffLabel ?? initialDropoff.name);
+  const [receiverName, setReceiverName] = useState(prefill?.receiverName ?? '');
+  const [receiverPhone, setReceiverPhone] = useState(prefill?.receiverPhone ?? '');
   const [packageDescription, setPackageDescription] = useState(prefill?.presetDescription ?? '');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>(prefill?.paymentMode ?? 'ESCROW');
 
@@ -352,34 +359,30 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
           <div className="relative space-y-2.5">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute top-7 bottom-7 left-[22px] z-10 w-px bg-[var(--border)]"
+              className="pointer-events-none absolute top-6 bottom-6 left-[21px] z-10 w-px bg-slate-200"
             />
-            <div className="flex h-13 items-center gap-3 rounded-xl border border-[var(--border)] bg-white px-3.5 text-[var(--ink)]">
-              <span
-                aria-hidden="true"
-                className="relative z-20 h-3 w-3 shrink-0 rounded-full border-[3px] border-[var(--ink)] bg-white"
-              />
-              <input
-                required
-                aria-label="Pickup landmark"
-                value={pickupLabel}
-                onChange={(e) => setPickupLabel(e.target.value)}
-                className="min-w-0 flex-1 bg-transparent font-medium text-[var(--ink)] outline-none"
-              />
-            </div>
-            <div className="flex h-13 items-center gap-3 rounded-xl border border-[var(--border)] bg-white px-3.5 text-[var(--ink)]">
-              <span
-                aria-hidden="true"
-                className="relative z-20 h-3 w-3 shrink-0 border-[3px] border-[var(--accent)] bg-white"
-              />
-              <input
-                required
-                aria-label="Recipient hostel or faculty"
-                value={dropoffLabel}
-                onChange={(e) => setDropoffLabel(e.target.value)}
-                className="min-w-0 flex-1 bg-transparent font-medium text-[var(--ink)] outline-none"
-              />
-            </div>
+            <LocationSearchInput
+              label="Pickup location"
+              value={{ name: pickupLabel, coords: pickupPin }}
+              onChange={(loc) => {
+                setPickupLabel(loc.name);
+                setPickupPin(loc.coords);
+              }}
+              markerShape="circle"
+              variant="boxed"
+              placeholder="Search pickup hall or Takoradi address"
+            />
+            <LocationSearchInput
+              label="Drop-off location"
+              value={{ name: dropoffLabel, coords: dropoffPin }}
+              onChange={(loc) => {
+                setDropoffLabel(loc.name);
+                setDropoffPin(loc.coords);
+              }}
+              markerShape="square"
+              variant="boxed"
+              placeholder="Search hostel, faculty, or Takoradi address"
+            />
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
