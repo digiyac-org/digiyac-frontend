@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
-import { clearStoredSession } from '@digiyac/shared';
+import { api, clearStoredSession, saveStoredSession } from '@digiyac/shared';
 import { AuthSheet } from './components/AuthSheet';
 import { BrandLogo } from './components/BrandLogo';
 import { useSession } from './hooks/useSession';
@@ -22,6 +22,34 @@ function AppShell() {
     setAuthMode(mode);
     setAuthOpen(true);
   }
+
+  useEffect(() => {
+    if (!session?.accessToken) return;
+    let cancelled = false;
+
+    async function syncSessionRole() {
+      try {
+        const meRes = await api.auth.me();
+        if (cancelled || !meRes.data || !session) return;
+        if (meRes.data.role !== session.user.role) {
+          const refreshed = await api.auth.refresh();
+          if (!cancelled && refreshed.data) {
+            saveStoredSession(refreshed.data);
+          }
+        }
+      } catch {
+        // ignore transient background sync errors
+      }
+    }
+
+    void syncSessionRole();
+    const onFocus = () => void syncSessionRole();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [session?.user.id, session?.user.role]);
 
   const isAuthRoute = location.pathname === '/login' || location.pathname === '/signup';
   const isHome = location.pathname === '/';

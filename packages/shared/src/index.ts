@@ -307,8 +307,12 @@ export interface RunnerPresenceResponse {
 export interface DispatchOfferResponse {
   offerId: string;
   orderId: string;
+  trackingCode: string;
   universityId: string;
   runnerId: string;
+  pickupLabel: string;
+  dropoffLabel: string;
+  packageDescription: string;
   pickupLat: number;
   pickupLng: number;
   paymentMode: PaymentMode;
@@ -387,6 +391,16 @@ export function estimateDeliveryFeeMinor(pickup: Coordinates, dropoff: Coordinat
   return BASE_DELIVERY_FEE_MINOR + distanceSteps * FEE_PER_DISTANCE_STEP_MINOR;
 }
 
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
 export async function fetchApi<T>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {
   const session = getStoredSession();
   const headers: Record<string, string> = {
@@ -414,7 +428,7 @@ export async function fetchApi<T>(path: string, init?: RequestInit): Promise<Api
     if (response.status === 401 && session?.accessToken) {
       clearStoredSession();
     }
-    throw new Error(payload?.message || `Request failed (${response.status})`);
+    throw new ApiError(payload?.message || `Request failed (${response.status})`, response.status);
   }
   return payload;
 }
@@ -431,6 +445,7 @@ export const api = {
     guest: (body: GuestCheckoutRequest) =>
       fetchApi<AuthTokenResponse>('/api/v1/auth/guest', { method: 'POST', body: JSON.stringify(body) }),
     me: () => fetchApi<UserSummary>('/api/v1/auth/me'),
+    refresh: () => fetchApi<AuthTokenResponse>('/api/v1/auth/refresh', { method: 'POST' }),
   },
   runners: {
     submitKyc: (body: SubmitRunnerKycRequest) =>
@@ -525,6 +540,10 @@ export const api = {
       ),
   },
   dispatch: {
+    myPresence: (universityId: string) =>
+      fetchApi<RunnerPresenceResponse>(
+        `/api/v1/dispatch/presence/me?universityId=${encodeURIComponent(universityId)}`,
+      ),
     goOnline: (body: RunnerPresenceRequest) =>
       fetchApi<RunnerPresenceResponse>('/api/v1/dispatch/presence/online', {
         method: 'POST',

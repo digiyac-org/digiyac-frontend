@@ -2,9 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   api,
+  ApiError,
   CAMPUS_LANDMARKS,
   DEFAULT_UNIVERSITY_ID,
+  distanceMeters,
   formatMinorCurrency,
+  saveStoredSession,
   type DeliveryOrderResponse,
   type DispatchOfferResponse,
   type RunnerKycResponse,
@@ -25,6 +28,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
 
   const [kyc, setKyc] = useState<RunnerKycResponse | null>(null);
   const [kycMissing, setKycMissing] = useState(false);
+  const [resubmitting, setResubmitting] = useState(false);
   const [wallet, setWallet] = useState<WalletSummaryResponse | null>(null);
   const [transactions, setTransactions] = useState<WalletTransactionResponse[]>([]);
   const [activeOrders, setActiveOrders] = useState<DeliveryOrderResponse[]>([]);
@@ -52,11 +56,14 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
   const [presence, setPresence] = useState<RunnerPresenceResponse | null>(null);
   const [offers, setOffers] = useState<DispatchOfferResponse[]>([]);
   const [presenceBusy, setPresenceBusy] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  async function loadCourierWorkspace() {
+  async function loadCourierWorkspace(silent = false) {
     if (!session) return;
-    setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       let currentKyc: RunnerKycResponse | null = null;
       try {
@@ -64,29 +71,52 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
         currentKyc = kycRes.data;
         setKyc(currentKyc);
         setKycMissing(false);
-      } catch {
-        setKyc(null);
-        setKycMissing(true);
+      } catch (kycErr) {
+        if (kycErr instanceof ApiError && kycErr.status === 404) {
+          setKyc(null);
+          setKycMissing(true);
+        } else {
+          throw kycErr;
+        }
       }
 
       if (currentKyc?.kycStatus === 'APPROVED') {
-        const [walletRes, txRes, activeRes] = await Promise.all([
+        if (
+          session.user.role !== 'RUNNER' &&
+          session.user.role !== 'ADMIN' &&
+          session.user.role !== 'SUPER_ADMIN'
+        ) {
+          try {
+            const refreshed = await api.auth.refresh();
+            if (refreshed.data) saveStoredSession(refreshed.data);
+          } catch {
+            // keep existing session if refresh transiently fails
+          }
+        }
+        const universityId = session.user.universityId ?? DEFAULT_UNIVERSITY_ID;
+        const [walletRes, txRes, activeRes, presenceRes, offersRes] = await Promise.all([
           api.wallets.me('GHS'),
           api.wallets.myTransactions('GHS'),
           api.deliveries.runnerActive(),
+          api.dispatch.myPresence(universityId).catch(() => null),
+          api.dispatch.myOffers().catch(() => null),
         ]);
         setWallet(walletRes.data);
         setTransactions(txRes.data ?? []);
         setActiveOrders(activeRes.data ?? []);
+        if (presenceRes?.data) setPresence(presenceRes.data);
+        if (offersRes?.data) setOffers(offersRes.data);
       } else {
         setWallet(null);
         setTransactions([]);
         setActiveOrders([]);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load courier workspace');
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Unable to load courier workspace');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
@@ -94,15 +124,37 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
     void loadCourierWorkspace();
   }, [session?.user.id]);
 
+  // Auto-sync KYC status while awaiting admin review
+  useEffect(() => {
+    if (!session || kyc?.kycStatus !== 'PENDING_APPROVAL') return;
+    const interval = window.setInterval(() => {
+      void loadCourierWorkspace(true);
+    }, 5_000);
+    const onFocus = () => void loadCourierWorkspace(true);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [session?.user.id, kyc?.kycStatus]);
+
   function resolveCourierCoords(): Promise<{ lat: number; lng: number }> {
-    const fallback = CAMPUS_LANDMARKS[0]?.coords ?? { lat: 4.9091148, lng: -1.7564459 };
+    const campusPin = CAMPUS_LANDMARKS[0]?.coords ?? { lat: 4.9091148, lng: -1.7564459 };
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      return Promise.resolve(fallback);
+      return Promise.resolve(campusPin);
     }
     return new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(
-        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () => resolve(fallback),
+        (pos) => {
+          const gps = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          // Keep couriers testing off-campus or via desktop IP geolocation snapped to TTU
+          if (distanceMeters(gps, campusPin) > 3_000) {
+            resolve(campusPin);
+          } else {
+            resolve(gps);
+          }
+        },
+        () => resolve(campusPin),
         { enableHighAccuracy: true, timeout: 4000, maximumAge: 15_000 },
       );
     });
@@ -143,7 +195,11 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
       } catch {
         // ignore transient polling errors
       }
-    }, 5_000);
+    }, 2_500);
+
+    const countdownInterval = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1_000);
 
     const heartbeatInterval = window.setInterval(async () => {
       try {
@@ -157,6 +213,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
 
     return () => {
       window.clearInterval(offerInterval);
+      window.clearInterval(countdownInterval);
       window.clearInterval(heartbeatInterval);
     };
   }, [presence?.online, session?.user.id]);
@@ -179,6 +236,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
       });
       setKyc(res.data);
       setKycMissing(false);
+      setResubmitting(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'KYC submission failed');
     } finally {
@@ -234,17 +292,30 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
     );
   }
 
-  // State 1: Regular student who has NOT applied to be a courier yet
-  if (kycMissing) {
+  // State 1: Regular student who has NOT applied to be a courier yet (or editing a rejected application)
+  if (kycMissing || resubmitting) {
     return (
       <div className="mx-auto max-w-lg space-y-6">
-        <div>
-          <h1 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-[#0b2230] sm:text-3xl">
-            Apply as a TTU courier
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            Your account is currently set up for sending packages. Submit your student ID and payout details once to unlock the courier workspace and keep 80% per delivery.
-          </p>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h1 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-[#0b2230] sm:text-3xl">
+              {resubmitting ? 'Update & resubmit courier KYC' : 'Apply as a TTU courier'}
+            </h1>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              {resubmitting
+                ? 'Fix your TTU student ID, selfie link, or payout details and resubmit for immediate admin review.'
+                : 'Your account is currently set up for sending packages. Submit your student ID and payout details once to unlock the courier workspace and keep 80% per delivery.'}
+            </p>
+          </div>
+          {resubmitting && (
+            <button
+              type="button"
+              onClick={() => setResubmitting(false)}
+              className="pressable shrink-0 rounded-full border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+          )}
         </div>
 
         {error && (
@@ -401,12 +472,26 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 pt-2">
-          <Link
-            to="/send"
-            className="pressable inline-flex min-h-10 items-center rounded-full bg-[#a9e6ff] px-5 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
-          >
-            Send a package
-          </Link>
+          {kyc.kycStatus === 'REJECTED' ? (
+            <button
+              type="button"
+              onClick={() => {
+                setMatricNumber(kyc.matricNumber);
+                setTransportMode(kyc.transportMode);
+                setResubmitting(true);
+              }}
+              className="pressable inline-flex min-h-10 items-center rounded-full bg-[#a9e6ff] px-5 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+            >
+              Edit &amp; resubmit KYC
+            </button>
+          ) : (
+            <Link
+              to="/send"
+              className="pressable inline-flex min-h-10 items-center rounded-full bg-[#a9e6ff] px-5 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+            >
+              Send a package
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => void loadCourierWorkspace()}
@@ -516,49 +601,61 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                   <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
                     Incoming Offers ({offers.length})
                   </div>
-                  {offers.map((offer) => (
-                    <div
-                      key={offer.offerId}
-                      className="space-y-2 rounded-xl border border-[#0284c7]/30 bg-[#a9e6ff]/15 p-3 text-xs"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[var(--ink)] tabular-nums">
-                          {formatMinorCurrency(offer.deliveryFeeMinor, 'GHS')} · {offer.paymentMode}
-                        </span>
-                        <span className="text-[11px] font-medium text-[var(--ink-muted)] tabular-nums">
-                          {Math.round(offer.distanceMeters)}m away
-                        </span>
+                  {offers.map((offer) => {
+                    const secondsLeft = Math.max(0, Math.ceil((Date.parse(offer.expiresAt) - nowMs) / 1000));
+                    return (
+                      <div
+                        key={offer.offerId}
+                        className="space-y-2 rounded-xl border border-[#0284c7]/30 bg-[#a9e6ff]/15 p-3 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[var(--ink)] tabular-nums">
+                            {formatMinorCurrency(offer.deliveryFeeMinor, 'GHS')} · {offer.paymentMode}
+                          </span>
+                          <span className="rounded-full bg-[#0b2230] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                            {secondsLeft}s left
+                          </span>
+                        </div>
+                        <div className="font-semibold text-[var(--ink)]">
+                          {offer.pickupLabel} to {offer.dropoffLabel}
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
+                          <span className="truncate">{offer.packageDescription}</span>
+                          <span className="shrink-0 tabular-nums">
+                            {offer.trackingCode} · {Math.round(offer.distanceMeters)}m
+                          </span>
+                        </div>
+                        <div className="flex gap-2 pt-0.5">
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() =>
+                              void runTripAction(async () => {
+                                await api.deliveries.accept(offer.orderId);
+                                setOffers((prev) => prev.filter((item) => item.offerId !== offer.offerId));
+                              })
+                            }
+                            className="pressable flex-1 rounded-full bg-[#a9e6ff] py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-50"
+                          >
+                            Accept delivery
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() =>
+                              void runTripAction(async () => {
+                                await api.dispatch.declineOffer(offer.offerId);
+                                setOffers((prev) => prev.filter((item) => item.offerId !== offer.offerId));
+                              })
+                            }
+                            className="pressable rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-xs font-semibold text-[var(--ink)] disabled:opacity-50"
+                          >
+                            Decline
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          disabled={busyAction}
-                          onClick={() =>
-                            void runTripAction(async () => {
-                              await api.deliveries.accept(offer.orderId);
-                              setOffers((prev) => prev.filter((item) => item.offerId !== offer.offerId));
-                            })
-                          }
-                          className="pressable flex-1 rounded-full bg-[#a9e6ff] py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-50"
-                        >
-                          Accept delivery
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyAction}
-                          onClick={() =>
-                            void runTripAction(async () => {
-                              await api.dispatch.declineOffer(offer.offerId);
-                              setOffers((prev) => prev.filter((item) => item.offerId !== offer.offerId));
-                            })
-                          }
-                          className="pressable rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-xs font-semibold text-[var(--ink)] disabled:opacity-50"
-                        >
-                          Decline
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

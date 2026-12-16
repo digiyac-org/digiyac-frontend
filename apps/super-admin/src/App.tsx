@@ -366,22 +366,40 @@ function CourierKycQueuePage() {
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function loadApplications(filter: RunnerKycStatus | 'ALL' = statusFilter) {
+  async function loadApplications(filter: RunnerKycStatus | 'ALL' = statusFilter, silent = false) {
     if (!session) return;
-    setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const res = await api.admin.listRunnerKyc(filter === 'ALL' ? undefined : filter);
       setApplications(res.data ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load courier KYC queue');
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Unable to load courier KYC queue');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
   useEffect(() => {
     void loadApplications(statusFilter);
+  }, [session?.user.id, statusFilter]);
+
+  // Live 5s background sync + window focus refresh
+  useEffect(() => {
+    if (!session) return;
+    const interval = window.setInterval(() => {
+      void loadApplications(statusFilter, true);
+    }, 5_000);
+    const onFocus = () => void loadApplications(statusFilter, true);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
   }, [session?.user.id, statusFilter]);
 
   async function handleReview(userId: string, action: 'approve' | 'reject' | 'suspend') {
@@ -392,6 +410,7 @@ function CourierKycQueuePage() {
       else if (action === 'reject') await api.admin.rejectRunnerKyc(userId);
       else await api.admin.suspendRunnerKyc(userId);
       await loadApplications(statusFilter);
+      window.dispatchEvent(new CustomEvent('digiyac:kyc-updated'));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update courier KYC status');
     } finally {
@@ -845,6 +864,34 @@ function AdminLayout() {
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [pendingKycCount, setPendingKycCount] = useState(0);
+
+  useEffect(() => {
+    if (!session) {
+      setPendingKycCount(0);
+      return;
+    }
+    let cancelled = false;
+    async function loadPendingCount() {
+      try {
+        const res = await api.admin.listRunnerKyc('PENDING_APPROVAL');
+        if (!cancelled) setPendingKycCount(res.data?.length ?? 0);
+      } catch {
+        // ignore transient badge polling errors
+      }
+    }
+    void loadPendingCount();
+    const interval = window.setInterval(() => void loadPendingCount(), 5_000);
+    const onRefresh = () => void loadPendingCount();
+    window.addEventListener('focus', onRefresh);
+    window.addEventListener('digiyac:kyc-updated', onRefresh);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onRefresh);
+      window.removeEventListener('digiyac:kyc-updated', onRefresh);
+    };
+  }, [session?.user.id]);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -904,11 +951,16 @@ function AdminLayout() {
               <Link
                 key={item.path}
                 to={item.path}
-                className={`pressable block rounded-xl px-3 py-2.5 text-xs font-bold ${
+                className={`pressable flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-bold ${
                   active ? 'bg-[#a9e6ff] text-[#0b2230]' : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                {item.label}
+                <span>{item.label}</span>
+                {item.path === '/kyc' && pendingKycCount > 0 && (
+                  <span className="rounded-full bg-[#0b2230] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                    {pendingKycCount}
+                  </span>
+                )}
               </Link>
             );
           })}
