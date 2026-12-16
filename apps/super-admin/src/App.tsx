@@ -365,6 +365,7 @@ function CourierKycQueuePage() {
   const [loading, setLoading] = useState(false);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<{ title: string; url: string } | null>(null);
 
   async function loadApplications(filter: RunnerKycStatus | 'ALL' = statusFilter, silent = false) {
     if (!session) return;
@@ -510,13 +511,35 @@ function CourierKycQueuePage() {
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
-                        <div className="flex flex-wrap gap-3 font-semibold text-[#0369a1]">
-                          <a href={app.idDocumentUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-                            Student ID
-                          </a>
-                          <a href={app.liveSelfieUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-                            Live selfie
-                          </a>
+                        <div className="flex flex-wrap items-center gap-3 font-semibold text-[#0369a1]">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewDoc({ title: `${app.fullName} · Student ID`, url: app.idDocumentUrl })}
+                            className="inline-flex items-center gap-1.5 underline underline-offset-4 hover:text-[#0b2230]"
+                          >
+                            {app.idDocumentUrl.startsWith('data:image/') && (
+                              <img
+                                src={app.idDocumentUrl}
+                                alt=""
+                                className="h-6 w-8 rounded border border-slate-200 object-cover"
+                              />
+                            )}
+                            <span>Student ID</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPreviewDoc({ title: `${app.fullName} · Live Selfie`, url: app.liveSelfieUrl })}
+                            className="inline-flex items-center gap-1.5 underline underline-offset-4 hover:text-[#0b2230]"
+                          >
+                            {app.liveSelfieUrl.startsWith('data:image/') && (
+                              <img
+                                src={app.liveSelfieUrl}
+                                alt=""
+                                className="h-6 w-6 rounded-full border border-slate-200 object-cover"
+                              />
+                            )}
+                            <span>Live selfie</span>
+                          </button>
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
@@ -565,6 +588,39 @@ function CourierKycQueuePage() {
             </div>
           )}
         </>
+      )}
+
+      {previewDoc && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={previewDoc.title}
+          onClick={() => setPreviewDoc(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--border)] bg-white shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
+              <div className="text-sm font-bold text-[#0b2230]">{previewDoc.title}</div>
+              <button
+                type="button"
+                onClick={() => setPreviewDoc(null)}
+                className="pressable rounded-full border border-[var(--border)] px-3 py-1 text-xs font-semibold text-[#0b2230]"
+              >
+                Close
+              </button>
+            </div>
+            <div className="flex max-h-[75vh] items-center justify-center bg-slate-50 p-4">
+              <img
+                src={previewDoc.url}
+                alt={previewDoc.title}
+                className="max-h-[68vh] w-auto rounded-xl object-contain"
+              />
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

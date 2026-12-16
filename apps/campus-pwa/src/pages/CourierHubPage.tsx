@@ -23,6 +23,44 @@ interface CourierHubPageProps {
   onRequireAuth: () => void;
 }
 
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const MAX_IMAGE_DIM = 960;
+
+function readAndCompressImage(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    return Promise.reject(new Error('Please select an image file (JPG, PNG, or WebP).'));
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return Promise.reject(new Error('Image is too large. Please choose a photo under 10 MB.'));
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Unable to read image file.'));
+    reader.onload = () => {
+      const src = typeof reader.result === 'string' ? reader.result : '';
+      const img = new Image();
+      img.onerror = () => reject(new Error('Unable to process selected image.'));
+      img.onload = () => {
+        const scale = Math.min(1, MAX_IMAGE_DIM / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(src);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
   const session = useSession();
 
@@ -40,7 +78,9 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
   const [bankCode, setBankCode] = useState('MTN');
   const [accountNumber, setAccountNumber] = useState('');
   const [idDocumentUrl, setIdDocumentUrl] = useState('');
+  const [idFileName, setIdFileName] = useState('');
   const [liveSelfieUrl, setLiveSelfieUrl] = useState('');
+  const [selfieFileName, setSelfieFileName] = useState('');
   const [guarantorPhone, setGuarantorPhone] = useState('');
   const [transportMode, setTransportMode] = useState<TransportMode>('FOOT');
   const [kycSubmitting, setKycSubmitting] = useState(false);
@@ -218,9 +258,30 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
     };
   }, [presence?.online, session?.user.id]);
 
+  async function handleImageUpload(file: File | undefined, kind: 'id' | 'selfie') {
+    if (!file) return;
+    setError(null);
+    try {
+      const dataUrl = await readAndCompressImage(file);
+      if (kind === 'id') {
+        setIdDocumentUrl(dataUrl);
+        setIdFileName(file.name);
+      } else {
+        setLiveSelfieUrl(dataUrl);
+        setSelfieFileName(file.name);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to upload photo');
+    }
+  }
+
   async function handleSubmitKyc(e: FormEvent) {
     e.preventDefault();
     if (!session) return;
+    if (!idDocumentUrl.trim() || !liveSelfieUrl.trim()) {
+      setError('Please upload both your TTU Student ID card photo and a live selfie.');
+      return;
+    }
     setKycSubmitting(true);
     setError(null);
     try {
@@ -390,31 +451,115 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
           </div>
 
           <div>
-            <label htmlFor="kyc-id-url" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
-              Student ID card photo URL
+            <label htmlFor="kyc-id-file" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
+              Student ID card photo
             </label>
             <input
-              id="kyc-id-url"
-              required
-              value={idDocumentUrl}
-              onChange={(e) => setIdDocumentUrl(e.target.value)}
-              placeholder="https://..."
-              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm text-[#0b2230] placeholder:text-slate-500 outline-none focus:border-[#0284c7] focus:bg-white"
+              id="kyc-id-file"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => {
+                void handleImageUpload(e.target.files?.[0], 'id');
+                e.currentTarget.value = '';
+              }}
+              className="sr-only"
             />
+            {idDocumentUrl ? (
+              <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+                <img
+                  src={idDocumentUrl}
+                  alt="Student ID preview"
+                  className="h-14 w-20 shrink-0 rounded-lg border border-slate-200 object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-semibold text-[#0b2230]">
+                    {idFileName || 'Student ID uploaded'}
+                  </div>
+                  <div className="mt-1 flex gap-3 text-[11px] font-semibold">
+                    <label htmlFor="kyc-id-file" className="cursor-pointer text-[#0369a1] hover:underline">
+                      Change photo
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIdDocumentUrl('');
+                        setIdFileName('');
+                      }}
+                      className="text-[var(--danger)] hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <label
+                htmlFor="kyc-id-file"
+                className="pressable flex min-h-14 cursor-pointer items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-3 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284c7] hover:bg-white"
+              >
+                <span>Choose Student ID photo from device</span>
+                <span className="rounded-full bg-[#a9e6ff] px-3 py-1 text-[11px] font-bold text-[#0b2230]">
+                  Upload
+                </span>
+              </label>
+            )}
           </div>
 
           <div>
-            <label htmlFor="kyc-selfie-url" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
-              Live selfie URL
+            <label htmlFor="kyc-selfie-file" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
+              Live selfie photo
             </label>
             <input
-              id="kyc-selfie-url"
-              required
-              value={liveSelfieUrl}
-              onChange={(e) => setLiveSelfieUrl(e.target.value)}
-              placeholder="https://..."
-              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm text-[#0b2230] placeholder:text-slate-500 outline-none focus:border-[#0284c7] focus:bg-white"
+              id="kyc-selfie-file"
+              type="file"
+              accept="image/*"
+              capture="user"
+              onChange={(e) => {
+                void handleImageUpload(e.target.files?.[0], 'selfie');
+                e.currentTarget.value = '';
+              }}
+              className="sr-only"
             />
+            {liveSelfieUrl ? (
+              <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+                <img
+                  src={liveSelfieUrl}
+                  alt="Live selfie preview"
+                  className="h-14 w-14 shrink-0 rounded-full border border-slate-200 object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-semibold text-[#0b2230]">
+                    {selfieFileName || 'Selfie uploaded'}
+                  </div>
+                  <div className="mt-1 flex gap-3 text-[11px] font-semibold">
+                    <label htmlFor="kyc-selfie-file" className="cursor-pointer text-[#0369a1] hover:underline">
+                      Retake / change
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLiveSelfieUrl('');
+                        setSelfieFileName('');
+                      }}
+                      className="text-[var(--danger)] hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <label
+                htmlFor="kyc-selfie-file"
+                className="pressable flex min-h-14 cursor-pointer items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-3 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284c7] hover:bg-white"
+              >
+                <span>Take or choose a live selfie</span>
+                <span className="rounded-full bg-[#a9e6ff] px-3 py-1 text-[11px] font-bold text-[#0b2230]">
+                  Upload
+                </span>
+              </label>
+            )}
           </div>
 
           <div>
