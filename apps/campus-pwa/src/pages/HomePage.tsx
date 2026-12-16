@@ -8,85 +8,61 @@ import {
   type PaymentMode,
 } from '@digiyac/shared';
 import { CampusMap } from '../components/CampusMap';
+import { LocationSearchInput, type SelectedLocation } from '../components/LocationSearchInput';
 import { useSession } from '../hooks/useSession';
 
-interface HomePageProps {
-  onRequireAuth: () => void;
-}
+const QUICK_ERRANDS = [
+  { label: 'Hostel keys', presetDescription: 'Hostel keys and student ID', paymentMode: 'ESCROW' as PaymentMode },
+  { label: 'Lecture notes', presetDescription: 'Bound lecture notes and lab manual', paymentMode: 'ESCROW' as PaymentMode },
+  { label: 'Food pack', presetDescription: 'Warm food pack from hostel', paymentMode: 'PAY_ON_DELIVERY' as PaymentMode },
+  { label: 'Charger', presetDescription: 'Phone charger and power cable', paymentMode: 'ESCROW' as PaymentMode },
+];
 
-const SEND_CATEGORIES = [
+const SPEC_FACTS = [
+  { value: 'From GH₵5', label: 'Distance-calculated fare' },
+  { value: '50m', label: 'GPS arrival geofence' },
+  { value: '4-digit', label: 'OTP escrow release' },
+  { value: '80%', label: 'Kept by TTU couriers' },
+];
+
+const WORKFLOW_STEPS = [
   {
-    title: 'Keys & IDs',
-    body: 'Rush forgotten hostel keys or ID cards between halls in minutes.',
-    presetDescription: 'Hostel keys and student ID',
-    paymentMode: 'ESCROW' as PaymentMode,
-    icon: (
-      <svg width="48" height="48" viewBox="0 0 56 56" fill="none" aria-hidden="true">
-        <rect x="8" y="16" width="40" height="24" rx="6" fill="#E6F7FF" />
-        <circle cx="20" cy="28" r="6" fill="#0B2230" />
-        <path d="M26 28H40M36 28V33" stroke="#0284C7" strokeWidth="3" strokeLinecap="round" />
-      </svg>
-    ),
+    number: '01',
+    title: 'Pin pickup and drop-off',
+    body: "Choose your pickup landmark and your friend's hostel or faculty at TTU to lock the fare.",
   },
   {
-    title: 'Notes & Lab Gear',
-    body: 'Deliver bound handouts, calculators, or lab coats before class starts.',
-    presetDescription: 'Bound lecture notes and lab manual',
-    paymentMode: 'ESCROW' as PaymentMode,
-    icon: (
-      <svg width="48" height="48" viewBox="0 0 56 56" fill="none" aria-hidden="true">
-        <rect x="12" y="10" width="32" height="36" rx="5" fill="#A9E6FF" />
-        <rect x="18" y="18" width="20" height="3" rx="1.5" fill="#0B2230" />
-        <rect x="18" y="26" width="14" height="3" rx="1.5" fill="#0284C7" />
-        <rect x="18" y="34" width="18" height="3" rx="1.5" fill="#0B2230" />
-      </svg>
-    ),
+    number: '02',
+    title: 'Verified courier check-in',
+    body: 'A vetted student courier accepts nearby, enters the 50m geofence, and logs pickup proof.',
   },
   {
-    title: 'Meals & Care Packs',
-    body: 'Hand off warm food packs or care parcels from hostel to faculty.',
-    presetDescription: 'Warm food pack from hostel',
-    paymentMode: 'PAY_ON_DELIVERY' as PaymentMode,
-    icon: (
-      <svg width="48" height="48" viewBox="0 0 56 56" fill="none" aria-hidden="true">
-        <rect x="11" y="18" width="34" height="26" rx="5" fill="#A9E6FF" />
-        <path d="M20 18V14C20 11.8 21.8 10 24 10H32C34.2 10 36 11.8 36 14V18" stroke="#0B2230" strokeWidth="3" />
-        <rect x="24" y="25" width="8" height="4" rx="2" fill="#0B2230" />
-      </svg>
-    ),
-  },
-  {
-    title: 'OTP Escrow',
-    body: 'Prepaid delivery fees stay locked until your friend reads out their 4-digit OTP.',
-    presetDescription: 'Chargers and fragile parcel',
-    paymentMode: 'ESCROW' as PaymentMode,
-    icon: (
-      <svg width="48" height="48" viewBox="0 0 56 56" fill="none" aria-hidden="true">
-        <path d="M28 8L44 15V27C44 37.5 37.1 45.8 28 49C18.9 45.8 12 37.5 12 27V15L28 8Z" fill="#E6F7FF" />
-        <path d="M22 28L26.5 32.5L35 23.5" stroke="#0B2230" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    ),
+    number: '03',
+    title: '4-digit OTP escrow release',
+    body: 'Prepaid funds release only when your friend confirms their 4-digit delivery code in person.',
   },
 ];
 
-const GHANA_CAMPUSES = [
-  { name: 'TTU Takoradi', status: 'Active', active: true },
-  { name: 'KNUST Kumasi', status: 'Next', active: false },
-  { name: 'UG Legon', status: 'Planned', active: false },
-  { name: 'UCC Cape Coast', status: 'Planned', active: false },
-];
-
-export function HomePage({ onRequireAuth }: HomePageProps) {
+export function HomePage() {
   const session = useSession();
   const navigate = useNavigate();
-  const [pickupId, setPickupId] = useState(CAMPUS_LANDMARKS[1].id);
-  const [dropoffId, setDropoffId] = useState(CAMPUS_LANDMARKS[2].id);
+  const [pickup, setPickup] = useState<SelectedLocation>({
+    id: CAMPUS_LANDMARKS[1].id,
+    name: CAMPUS_LANDMARKS[1].name,
+    coords: CAMPUS_LANDMARKS[1].coords,
+  });
+  const [dropoff, setDropoff] = useState<SelectedLocation>({
+    id: CAMPUS_LANDMARKS[2].id,
+    name: CAMPUS_LANDMARKS[2].name,
+    coords: CAMPUS_LANDMARKS[2].coords,
+  });
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('ESCROW');
+  const [activeStep, setActiveStep] = useState<0 | 1 | 2>(0);
   const [trackCode, setTrackCode] = useState('');
 
-  const pickup = CAMPUS_LANDMARKS.find((l) => l.id === pickupId) ?? CAMPUS_LANDMARKS[1];
-  const dropoff = CAMPUS_LANDMARKS.find((l) => l.id === dropoffId) ?? CAMPUS_LANDMARKS[2];
   const feeMinor = estimateDeliveryFeeMinor(pickup.coords, dropoff.coords);
+  const courierShareMinor = Math.round(feeMinor * 0.8);
+  const platformFeeMinor = feeMinor - courierShareMinor;
   const meters = Math.round(distanceMeters(pickup.coords, dropoff.coords));
 
   function handleQuickTrack(e: FormEvent) {
@@ -98,109 +74,84 @@ export function HomePage({ onRequireAuth }: HomePageProps) {
 
   return (
     <div className="bg-white text-[#0b2230]">
-      {/* Section 1: Compact Split Hero on Pure White */}
-      <section className="mx-auto max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 lg:px-8 lg:py-12">
-        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
-          {/* Left Compact Route Composer */}
-          <div className="max-w-md space-y-4 lg:col-span-5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 sm:text-sm">
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" className="text-[#0284c7]" aria-hidden="true">
-                <path d="M8 1.5C5.24 1.5 3 3.74 3 6.5c0 3.75 5 8 5 8s5-4.25 5-8c0-2.76-2.24-5-5-5zm0 6.75A1.75 1.75 0 1 1 8 4.75a1.75 1.75 0 0 1 0 3.5z" />
-              </svg>
-              <span>TTU, Takoradi</span>
-              <a
-                href="#campus-radar"
-                className="text-[#0b2230] underline underline-offset-4 decoration-slate-300 hover:decoration-[#0b2230]"
-              >
-                View campus map
-              </a>
-            </div>
-
-            <h1 className="font-display text-3xl font-extrabold leading-[1.08] tracking-[-0.03em] text-[#0b2230] sm:text-4xl lg:text-[2.75rem]">
+      {/* Band 1: Spacious Split Hero + 1-Tap Errand Chips */}
+      <section className="mx-auto max-w-6xl px-5 pt-12 pb-16 sm:px-8 sm:pt-18 sm:pb-24 lg:py-24">
+        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-16">
+          <div className="max-w-md lg:col-span-5">
+            <h1 className="font-display text-4xl font-extrabold leading-[1.06] tracking-[-0.03em] text-[#0b2230] sm:text-5xl">
               Send on campus
             </h1>
 
-            <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
-              Keys, notes, or parcels delivered by verified TTU couriers.
+            <p className="mt-4 max-w-[36ch] text-base leading-relaxed text-slate-600">
+              Keys, notes, or parcels across TTU, Takoradi by verified student couriers.
             </p>
 
-            <div>
+            {/* Tight Route Composer with Live Search & GPS */}
+            <div className="relative mt-8 space-y-2.5">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-6 bottom-6 left-[21px] z-10 w-px bg-slate-200"
+              />
+
+              <LocationSearchInput
+                label="Pickup location"
+                value={pickup}
+                onChange={setPickup}
+                markerShape="circle"
+                variant="boxed"
+                placeholder="Pickup hall or Takoradi address"
+              />
+
+              <LocationSearchInput
+                label="Drop-off location"
+                value={dropoff}
+                onChange={setDropoff}
+                markerShape="square"
+                variant="boxed"
+                placeholder="Drop-off hall or Takoradi address"
+              />
+            </div>
+
+            {/* Quiet Payment Mode Switch */}
+            <div className="mt-4 flex items-center gap-5 text-xs" role="group" aria-label="Payment mode">
               <button
                 type="button"
-                onClick={() => setPaymentMode((m) => (m === 'ESCROW' ? 'PAY_ON_DELIVERY' : 'ESCROW'))}
-                className="pressable inline-flex items-center gap-2 rounded-full bg-[#e6f7ff] px-3.5 py-1.5 text-xs font-bold text-[#0b2230] hover:bg-[#d2f0ff] sm:text-sm"
+                onClick={() => setPaymentMode('ESCROW')}
+                aria-pressed={paymentMode === 'ESCROW'}
+                className={`pressable py-1 ${paymentMode === 'ESCROW'
+                  ? 'font-bold text-[#0b2230] underline decoration-[#0284c7] decoration-2 underline-offset-6'
+                  : 'font-medium text-slate-500 hover:text-[#0b2230]'
+                  }`}
               >
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" className="text-[#0284c7]" aria-hidden="true">
-                  <path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zm.75 3.25v3.19l2.22 1.33-.77 1.29L7.25 8.8V4.75h1.5z" />
-                </svg>
-                <span>{paymentMode === 'ESCROW' ? 'Dispatch now · Escrow OTP' : 'Dispatch now · Pay at gate'}</span>
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                  <path d="M4.22 6.22a.75.75 0 0 1 1.06 0L8 8.94l2.72-2.72a.75.75 0 1 1 1.06 1.06l-3.25 3.25a.75.75 0 0 1-1.06 0L4.22 7.28a.75.75 0 0 1 0-1.06z" />
-                </svg>
+                Escrow OTP
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentMode('PAY_ON_DELIVERY')}
+                aria-pressed={paymentMode === 'PAY_ON_DELIVERY'}
+                className={`pressable py-1 ${paymentMode === 'PAY_ON_DELIVERY'
+                  ? 'font-bold text-[#0b2230] underline decoration-[#0284c7] decoration-2 underline-offset-6'
+                  : 'font-medium text-slate-500 hover:text-[#0b2230]'
+                  }`}
+              >
+                Pay at gate
               </button>
             </div>
 
-            {/* Compact Stacked Route Inputs */}
-            <div className="relative space-y-2.5">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute top-6 bottom-6 left-[21px] z-10 w-px bg-slate-300"
-              />
-
-              <div className="relative flex h-12 items-center gap-3 rounded-xl bg-slate-100 px-3.5 text-[#0b2230]">
-                <span
-                  aria-hidden="true"
-                  className="relative z-20 flex h-3 w-3 shrink-0 items-center justify-center rounded-full border-[3px] border-[#0b2230] bg-white"
-                />
-                <select
-                  aria-label="Pickup location"
-                  value={pickupId}
-                  onChange={(e) => setPickupId(e.target.value)}
-                  className="min-w-0 flex-1 appearance-none bg-transparent text-sm font-semibold text-[#0b2230] outline-none"
-                >
-                  {CAMPUS_LANDMARKS.map((lm) => (
-                    <option key={lm.id} value={lm.id}>
-                      {lm.name} ({lm.zone})
-                    </option>
-                  ))}
-                </select>
-                <Link
-                  to="/send"
-                  state={{ pickupId: pickup.id, dropoffId: dropoff.id, paymentMode }}
-                  aria-label="Open map pin selector"
-                  className="shrink-0 p-1 text-[#0b2230] hover:opacity-70"
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path d="M21 3L3 10.53v.98l6.84 2.65L12.48 21h.98L21 3z" />
-                  </svg>
-                </Link>
-              </div>
-
-              <div className="relative flex h-12 items-center gap-3 rounded-xl bg-slate-100 px-3.5 text-[#0b2230]">
-                <span
-                  aria-hidden="true"
-                  className="relative z-20 h-3 w-3 shrink-0 border-[3px] border-[#0284c7] bg-white"
-                />
-                <select
-                  aria-label="Drop-off location"
-                  value={dropoffId}
-                  onChange={(e) => setDropoffId(e.target.value)}
-                  className="min-w-0 flex-1 appearance-none bg-transparent text-sm font-semibold text-[#0b2230] outline-none"
-                >
-                  {CAMPUS_LANDMARKS.map((lm) => (
-                    <option key={lm.id} value={lm.id}>
-                      {lm.name} ({lm.zone})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-4 pt-1">
+            {/* Primary CTA */}
+            <div className="mt-7 flex flex-wrap items-center gap-6">
               <Link
                 to="/send"
-                state={{ pickupId: pickup.id, dropoffId: dropoff.id, paymentMode }}
-                className="pressable inline-flex min-h-11 items-center justify-center rounded-xl bg-[#a9e6ff] px-5 py-2.5 text-sm font-bold text-[#0b2230] tabular-nums hover:bg-[#8fdcff]"
+                state={{
+                  pickupId: pickup.id,
+                  pickupLabel: pickup.name,
+                  pickupCoords: pickup.coords,
+                  dropoffId: dropoff.id,
+                  dropoffLabel: dropoff.name,
+                  dropoffCoords: dropoff.coords,
+                  paymentMode,
+                }}
+                className="pressable inline-flex min-h-12 items-center justify-center rounded-full bg-[#a9e6ff] px-7 text-sm font-bold text-[#0b2230] tabular-nums hover:bg-[#8fdcff]"
               >
                 See fee · {formatMinorCurrency(feeMinor, 'GHS')}
               </Link>
@@ -208,174 +159,232 @@ export function HomePage({ onRequireAuth }: HomePageProps) {
               {session ? (
                 <Link
                   to="/orders"
-                  className="text-sm font-semibold text-[#0b2230] underline underline-offset-8 decoration-slate-300 hover:decoration-[#0b2230]"
+                  className="text-sm font-medium text-slate-600 underline decoration-slate-300 underline-offset-6 hover:text-[#0b2230] hover:decoration-[#0b2230]"
                 >
-                  Check your activity
+                  Check activity
                 </Link>
               ) : (
-                <button
-                  type="button"
-                  onClick={onRequireAuth}
-                  className="text-sm font-semibold text-[#0b2230] underline underline-offset-8 decoration-slate-300 hover:decoration-[#0b2230]"
+                <Link
+                  to="/login"
+                  state={{ from: '/' }}
+                  className="text-sm font-medium text-slate-600 underline decoration-slate-300 underline-offset-6 hover:text-[#0b2230] hover:decoration-[#0b2230]"
                 >
-                  Log in to check activity
-                </button>
+                  Log in
+                </Link>
               )}
+            </div>
+
+            {/* 1-Tap Quick Errand Presets */}
+            <div className="mt-8 border-t border-slate-100 pt-5">
+              <div className="flex flex-wrap items-center gap-2">
+                {QUICK_ERRANDS.map((errand) => (
+                  <Link
+                    key={errand.label}
+                    to="/send"
+                    state={{
+                      pickupId: pickup.id,
+                      pickupLabel: pickup.name,
+                      pickupCoords: pickup.coords,
+                      dropoffId: dropoff.id,
+                      dropoffLabel: dropoff.name,
+                      dropoffCoords: dropoff.coords,
+                      paymentMode: errand.paymentMode,
+                      presetDescription: errand.presetDescription,
+                    }}
+                    className="pressable rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0b2230] hover:border-[#0284c7] hover:bg-[#f4faff]"
+                  >
+                    {errand.label}
+                  </Link>
+                ))}
+              </div>
             </div>
           </div>
 
-          {/* Right Delivery Illustration */}
-          <div className="flex flex-col items-center lg:col-span-7">
+          <div className="lg:col-span-7">
             <img
               src="/images/hero.jpg"
               alt="Courier walking out of a mobile route map carrying a campus parcel"
-              className="w-full max-w-xl object-contain"
+              className="mx-auto w-full max-w-lg object-contain lg:max-w-xl"
             />
-            <div className="mt-3 flex w-full max-w-xl flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#f3fbff] px-5 py-3.5">
-              <div className="text-xs font-semibold text-[#0b2230] sm:text-sm">
-                Walking or riding between lectures? Keep 80% per delivery.
+          </div>
+        </div>
+      </section>
+
+      {/* Band 2: Factual Spec Strip */}
+      <section aria-label="Platform specifications" className="border-y border-slate-100 bg-white">
+        <div className="mx-auto grid max-w-6xl grid-cols-2 divide-y divide-slate-100 px-5 sm:px-8 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+          {SPEC_FACTS.map((fact) => (
+            <div key={fact.label} className="py-7 sm:py-9 lg:px-8 lg:first:pl-0 lg:last:pr-0">
+              <div className="font-display text-2xl font-extrabold tracking-[-0.025em] text-[#0b2230] tabular-nums sm:text-3xl">
+                {fact.value}
               </div>
-              <Link
-                to="/runner"
-                className="pressable inline-flex min-h-9 items-center rounded-full bg-[#a9e6ff] px-4 py-1.5 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
-              >
-                Earn as courier
-              </Link>
+              <div className="mt-1.5 text-xs font-medium text-slate-600">{fact.label}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Band 3: Interactive Product Preview */}
+      <section className="mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-28 lg:py-32">
+        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-16">
+          <div className="lg:col-span-5">
+            <h2 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-[#0b2230] sm:text-3xl">
+              From pin to 4-digit handoff
+            </h2>
+
+            <div className="mt-8 space-y-2" role="tablist" aria-label="Delivery workflow steps">
+              {WORKFLOW_STEPS.map((step, idx) => {
+                const selected = activeStep === idx;
+                return (
+                  <button
+                    key={step.number}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => setActiveStep(idx as 0 | 1 | 2)}
+                    className={`pressable block w-full rounded-xl px-4 py-4 text-left ${selected ? 'bg-[#f4faff]' : 'bg-white hover:bg-slate-50'
+                      }`}
+                  >
+                    <div className="flex items-baseline gap-3">
+                      <span
+                        className={`text-xs font-bold tracking-wider tabular-nums ${selected ? 'text-[#0369a1]' : 'text-slate-500'
+                          }`}
+                      >
+                        {step.number}
+                      </span>
+                      <span className="font-display text-base font-bold text-[#0b2230]">{step.title}</span>
+                    </div>
+                    <p className="mt-1.5 pl-7 text-sm leading-relaxed text-slate-600">{step.body}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Live Interactive Order Card Stage */}
+          <div className="lg:col-span-7">
+            <div className="rounded-2xl bg-[#f4f9fc] p-5 sm:p-10">
+              <div className="rounded-2xl border border-slate-200/90 bg-white p-6 sm:p-7">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-500">Sample TTU Dispatch</div>
+                    <div className="mt-0.5 font-display text-base font-extrabold text-[#0b2230] tabular-nums">
+                      DGY-849201
+                    </div>
+                  </div>
+                  <span className="rounded-full bg-[#e6f7ff] px-3 py-1 text-xs font-bold text-[#0b2230]">
+                    {activeStep === 0 && 'Awaiting pickup'}
+                    {activeStep === 1 && 'At 50m geofence'}
+                    {activeStep === 2 && 'Delivered · OTP verified'}
+                  </span>
+                </div>
+
+                {/* Live Route Readout */}
+                <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="rounded-xl bg-slate-50 px-4 py-3">
+                    <div className="text-xs font-medium text-slate-500">Pickup</div>
+                    <div className="mt-0.5 text-sm font-bold text-[#0b2230]">{pickup.name}</div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 px-4 py-3">
+                    <div className="text-xs font-medium text-slate-500">Drop-off</div>
+                    <div className="mt-0.5 text-sm font-bold text-[#0b2230]">{dropoff.name}</div>
+                  </div>
+                </div>
+
+                {/* Step-Specific Live Detail */}
+                {activeStep === 0 && (
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-5">
+                    <div>
+                      <div className="text-xs font-medium text-slate-500">
+                        {paymentMode === 'ESCROW' ? 'Escrow locked fee' : 'Pay at gate fee'} · {meters}m
+                      </div>
+                      <div className="mt-0.5 font-display text-2xl font-extrabold text-[#0b2230] tabular-nums">
+                        {formatMinorCurrency(feeMinor, 'GHS')}
+                      </div>
+                    </div>
+                    <Link
+                      to="/send"
+                      state={{ pickupId: pickup.id, dropoffId: dropoff.id, paymentMode }}
+                      className="pressable inline-flex min-h-10 items-center rounded-full bg-[#a9e6ff] px-5 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+                    >
+                      Dispatch this route
+                    </Link>
+                  </div>
+                )}
+
+                {activeStep === 1 && (
+                  <div className="mt-5 space-y-3 border-t border-slate-100 pt-5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-slate-500">Assigned TTU courier</span>
+                      <span className="font-bold text-[#0b2230]">Verified student · Foot</span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-slate-500">GPS arrival check</span>
+                      <span className="font-bold text-[#0369a1] tabular-nums">18m from {pickup.name}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-slate-500">Pickup proof</span>
+                      <span className="font-bold text-[#0b2230]">Photo + 4-digit sender code</span>
+                    </div>
+                  </div>
+                )}
+
+                {activeStep === 2 && (
+                  <div className="mt-5 space-y-4 border-t border-slate-100 pt-5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-slate-500">Recipient 4-digit OTP</span>
+                      <div className="flex items-center gap-1.5 font-mono text-sm font-extrabold text-[#0b2230] tabular-nums">
+                        {['4', '8', '2', '9'].map((digit, i) => (
+                          <span
+                            key={i}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#e6f7ff]"
+                          >
+                            {digit}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                      <span className="text-slate-600">
+                        Courier payout (80%):{' '}
+                        <strong className="text-[#0b2230]">{formatMinorCurrency(courierShareMinor, 'GHS')}</strong>
+                      </span>
+                      <span className="text-slate-600">
+                        Platform fee (20%):{' '}
+                        <strong className="text-[#0b2230]">{formatMinorCurrency(platformFeeMinor, 'GHS')}</strong>
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Section 2: 4 Interactive Errand Tiles */}
-      <section className="bg-[#f5fbff] py-14 lg:py-18">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <h2 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-[#0b2230] sm:text-3xl">
-              Built for everyday campus errands
-            </h2>
-            <Link
-              to="/send"
-              className="text-sm font-bold text-[#0b2230] underline underline-offset-6 decoration-slate-300 hover:decoration-[#0b2230]"
-            >
-              Start a dispatch
-            </Link>
-          </div>
-
-          <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {SEND_CATEGORIES.map((item) => (
-              <Link
-                key={item.title}
-                to="/send"
-                state={{
-                  pickupId: pickup.id,
-                  dropoffId: dropoff.id,
-                  paymentMode: item.paymentMode,
-                  presetDescription: item.presetDescription,
-                }}
-                className="pressable flex flex-col justify-between gap-5 rounded-2xl bg-white p-5 hover:bg-[#fafdff]"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="font-display text-base font-bold text-[#0b2230]">{item.title}</h3>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{item.body}</p>
-                  </div>
-                  <div className="shrink-0">{item.icon}</div>
-                </div>
-                <span className="inline-flex w-fit items-center rounded-full bg-[#e6f7ff] px-3.5 py-1 text-xs font-bold text-[#0b2230]">
-                  Send this
-                </span>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Section 3: 3-Step Cohesive Flat-Vector Sequence */}
-      <section className="bg-white py-14 lg:py-18">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <h2 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-[#0b2230] sm:text-3xl">
-            How to send a package
-          </h2>
-
-          <div className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-3">
-            <article>
-              <div className="rounded-2xl bg-[#f5fbff] p-4">
-                <img
-                  src="/images/step-pin-campus.jpg"
-                  alt="Pin pickup and drop-off campus landmarks on smartphone map"
-                  loading="lazy"
-                  className="aspect-[16/10] w-full rounded-xl bg-white object-contain"
-                />
-              </div>
-              <div className="relative z-10 -mt-6 ml-3 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#a9e6ff] text-xs font-extrabold text-[#0b2230] tabular-nums">
-                01
-              </div>
-              <h3 className="font-display mt-4 text-lg font-bold text-[#0b2230]">Pin pickup and drop-off</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                Choose your pickup point and your friend&apos;s hostel or faculty at TTU, then pick Escrow or Pay at gate.
+      {/* Band 4a: Live TTU Map + Quick Track */}
+      <section id="campus-radar" className="mx-auto max-w-6xl border-t border-slate-100 px-5 py-20 sm:px-8 sm:py-28">
+        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-16">
+          <div className="space-y-6 lg:col-span-5">
+            <div className="space-y-3">
+              <h2 className="font-display text-2xl font-extrabold leading-tight tracking-[-0.025em] text-[#0b2230] sm:text-3xl">
+                Live at TTU, Takoradi
+              </h2>
+              <p className="max-w-[36ch] text-sm leading-relaxed text-slate-600 tabular-nums sm:text-base">
+                {meters}m from {pickup.name} to {dropoff.name}. Expanding next to KNUST, UG Legon, and UCC.
               </p>
-            </article>
-
-            <article>
-              <div className="rounded-2xl bg-[#f5fbff] p-4">
-                <img
-                  src="/images/step-match-courier.jpg"
-                  alt="Verified TTU student courier walking with a parcel"
-                  loading="lazy"
-                  className="aspect-[16/10] w-full rounded-xl bg-white object-contain"
-                />
-              </div>
-              <div className="relative z-10 -mt-6 ml-3 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#a9e6ff] text-xs font-extrabold text-[#0b2230] tabular-nums">
-                02
-              </div>
-              <h3 className="font-display mt-4 text-lg font-bold text-[#0b2230]">Matched with a TTU courier</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                A verified student courier nearby accepts your order, checks into the 50m pickup geofence, and logs your 4-digit pickup code.
-              </p>
-            </article>
-
-            <article>
-              <div className="rounded-2xl bg-[#f5fbff] p-4">
-                <img
-                  src="/images/step-otp-handoff.jpg"
-                  alt="Students verifying a 4-digit OTP at the hostel gate"
-                  loading="lazy"
-                  className="aspect-[16/10] w-full rounded-xl bg-white object-contain"
-                />
-              </div>
-              <div className="relative z-10 -mt-6 ml-3 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#a9e6ff] text-xs font-extrabold text-[#0b2230] tabular-nums">
-                03
-              </div>
-              <h3 className="font-display mt-4 text-lg font-bold text-[#0b2230]">Confirm with 4-digit OTP</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                Share your live link on WhatsApp. Escrow funds release only when your friend confirms their 4-digit delivery OTP.
-              </p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      {/* Section 4: Live TTU Campus Radar + Ghana Expansion Strip */}
-      <section id="campus-radar" className="bg-[#f5fbff] py-14 lg:py-18">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
-          <div className="space-y-5 lg:col-span-5">
-            <h2 className="font-display text-2xl font-extrabold leading-tight tracking-[-0.03em] text-[#0b2230] sm:text-3xl">
-              Live at TTU, expanding across Ghana
-            </h2>
-            <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
-              Check live distances ({meters}m between {pickup.name} and {dropoff.name}) or enter a tracking code to follow an active parcel.
-            </p>
+            </div>
 
             <form
               onSubmit={handleQuickTrack}
-              className="flex items-center rounded-xl border border-slate-200 bg-white p-1.5"
+              className="flex h-12 items-center rounded-xl border border-slate-200 bg-white pl-3.5 pr-1.5 focus-within:border-[#0284c7]"
             >
               <input
                 value={trackCode}
                 onChange={(e) => setTrackCode(e.target.value)}
-                placeholder="Enter tracking code (DGY-XXXXXX)"
+                placeholder="Tracking code (DGY-XXXXXX)"
                 aria-label="Tracking code"
-                className="min-w-0 flex-1 bg-transparent px-3.5 py-2 text-sm text-[#0b2230] outline-none placeholder:text-slate-500"
+                className="min-w-0 flex-1 bg-transparent text-sm text-[#0b2230] outline-none placeholder:text-slate-500"
               />
               <button
                 type="submit"
@@ -384,19 +393,6 @@ export function HomePage({ onRequireAuth }: HomePageProps) {
                 Track
               </button>
             </form>
-
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              {GHANA_CAMPUSES.map((campus) => (
-                <div
-                  key={campus.name}
-                  className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs ${campus.active ? 'bg-[#e6f7ff] font-bold text-[#0b2230]' : 'bg-white font-medium text-slate-600'
-                    }`}
-                >
-                  <span>{campus.name}</span>
-                  <span className={campus.active ? 'text-[#0284c7]' : 'text-slate-400'}>{campus.status}</span>
-                </div>
-              ))}
-            </div>
           </div>
 
           <div className="relative lg:col-span-7">
@@ -407,41 +403,40 @@ export function HomePage({ onRequireAuth }: HomePageProps) {
               pickupLabel={pickup.name}
               dropoffLabel={dropoff.name}
               landmarks={CAMPUS_LANDMARKS}
-              heightClass="h-80 sm:h-[400px]"
+              heightClass="h-80 sm:h-[420px]"
             />
-            <div className="pointer-events-none absolute top-4 left-4 z-10 rounded-xl border border-slate-200/80 bg-white/95 px-4 py-2.5 text-xs font-bold text-[#0b2230] shadow-sm backdrop-blur-sm">
+            <div className="pointer-events-none absolute top-4 left-4 z-10 rounded-xl border border-slate-200/90 bg-white/95 px-4 py-2.5 text-xs font-bold text-[#0b2230] tabular-nums backdrop-blur-sm">
               {pickup.name} to {dropoff.name} · {formatMinorCurrency(feeMinor, 'GHS')}
             </div>
           </div>
         </div>
       </section>
 
-      {/* Section 5: Student Courier Callout Banner */}
-      <section className="bg-white py-14 lg:py-18">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col gap-6 rounded-2xl bg-[#e6f7ff] p-7 sm:p-10 lg:flex-row lg:items-center lg:justify-between">
-            <div className="max-w-xl space-y-2">
-              <h2 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-[#0b2230] sm:text-3xl">
-                Earn between lectures at TTU
-              </h2>
-              <p className="text-sm leading-relaxed text-slate-700 sm:text-base">
-                Verify your student ID once, accept deliveries along your daily hostel-to-faculty walk, and keep 80% of every delivery fee.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <Link
-                to="/runner"
-                className="pressable inline-flex min-h-11 items-center rounded-full bg-white px-6 py-2.5 text-sm font-bold text-[#0b2230] hover:bg-slate-50"
-              >
-                Apply as TTU courier
-              </Link>
-              <Link
-                to="/send"
-                className="pressable inline-flex min-h-11 items-center rounded-full bg-[#a9e6ff] px-6 py-2.5 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff]"
-              >
-                Send a package
-              </Link>
-            </div>
+      {/* Band 4b: Deep-Slate Courier Anchor */}
+      <section className="mx-auto max-w-6xl px-5 pb-20 sm:px-8 sm:pb-28">
+        <div className="flex flex-col gap-8 rounded-2xl bg-[#0b2230] px-7 py-10 text-white sm:px-12 sm:py-14 lg:flex-row lg:items-center lg:justify-between">
+          <div className="max-w-xl space-y-2.5">
+            <h2 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-white sm:text-3xl">
+              Earn between lectures
+            </h2>
+            <p className="text-sm leading-relaxed text-sky-100/90 sm:text-base">
+              Verify your student ID once, accept deliveries along your daily hostel-to-faculty walk, and keep 80% of every fee.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              to={session ? '/runner' : '/signup?intent=courier'}
+              className="pressable inline-flex min-h-11 items-center rounded-full bg-[#a9e6ff] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+            >
+              Apply as TTU courier
+            </Link>
+            <Link
+              to="/send"
+              className="pressable inline-flex min-h-11 items-center rounded-full border border-white/25 px-6 text-sm font-semibold text-white hover:bg-white/10"
+            >
+              Send a package
+            </Link>
           </div>
         </div>
       </section>

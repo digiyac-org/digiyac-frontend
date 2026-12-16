@@ -46,13 +46,17 @@ export const DEFAULT_UNIVERSITY_ID = '11111111-1111-1111-1111-111111111111';
 export const DEFAULT_CAMPUS_NAME = 'TTU Main Campus';
 
 export const CAMPUS_LANDMARKS: CampusLandmarkPreset[] = [
-  { id: 'ttu-main-gate', name: 'TTU Main Gate', zone: 'Entry', coords: { lat: 4.9083, lng: -1.7574 } },
-  { id: 'engineering', name: 'Faculty of Engineering', zone: 'Academic', coords: { lat: 4.9089, lng: -1.7549 } },
-  { id: 'ahanta-hall', name: 'Ahanta Hall', zone: 'Hostels', coords: { lat: 4.9102, lng: -1.7552 } },
-  { id: 'nzema-mensah', name: 'Nzema Mensah Hall', zone: 'Hostels', coords: { lat: 4.9106, lng: -1.7566 } },
-  { id: 'ghacem-hall', name: 'Ghacem Hall', zone: 'Hostels', coords: { lat: 4.9099, lng: -1.7572 } },
-  { id: 'getfund-hall', name: 'GETFund Hall', zone: 'Hostels', coords: { lat: 4.9114, lng: -1.7544 } },
-  { id: 'admin-block', name: 'TTU Administration Block', zone: 'Central', coords: { lat: 4.9094, lng: -1.7561 } },
+  { id: 'ttu-central', name: 'TTU Main Campus', zone: 'Central', coords: { lat: 4.9091148, lng: -1.7564459 } },
+  { id: 'oduro-block', name: 'Oduro Block', zone: 'Academic', coords: { lat: 4.9097171, lng: -1.756353 } },
+  { id: 'ahanta-hall', name: 'Ahanta Hall', zone: 'Hostels', coords: { lat: 4.90699, lng: -1.7552393 } },
+  { id: 'nzema-mensah', name: 'Nzema Mensah Hall', zone: 'Hostels', coords: { lat: 4.906844, lng: -1.7546232 } },
+  { id: 'prof-duncan-hall', name: 'Prof. Duncan Hall', zone: 'Hostels', coords: { lat: 4.9073162, lng: -1.7540657 } },
+  { id: 'university-hall', name: 'University Hall', zone: 'Hostels', coords: { lat: 4.9071706, lng: -1.75569 } },
+  { id: 'src-hall', name: 'SRC Hall', zone: 'Campus', coords: { lat: 4.9069352, lng: -1.7549808 } },
+  { id: 'engineering', name: 'Faculty of Engineering', zone: 'Academic', coords: { lat: 4.907552, lng: -1.7555028 } },
+  { id: 'applied-arts', name: 'Faculty of Applied Arts & Tech', zone: 'Academic', coords: { lat: 4.9080206, lng: -1.7561417 } },
+  { id: 'annan-block', name: 'Annan Block', zone: 'Academic', coords: { lat: 4.9098457, lng: -1.7561871 } },
+  { id: 'ttu-clinic', name: 'TTU Clinic', zone: 'Campus', coords: { lat: 4.9075364, lng: -1.7554686 } },
 ];
 
 export interface ApiResponse<T> {
@@ -118,6 +122,24 @@ export interface RunnerKycResponse {
   trustTier: number;
   ratingAvg: number;
   online: boolean;
+}
+
+export interface AdminRunnerKycView {
+  userId: string;
+  universityId: string;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  matricNumber: string;
+  transportMode: TransportMode;
+  idDocumentUrl: string;
+  liveSelfieUrl: string;
+  guarantorPhone: string;
+  kycStatus: RunnerKycStatus;
+  trustTier: number;
+  ratingAvg: number;
+  online: boolean;
+  createdAt: string;
 }
 
 export interface CreateDeliveryOrderRequest {
@@ -229,6 +251,72 @@ export interface PlatformFinanceSnapshot {
   gatewayClearingMinor: number;
 }
 
+export interface UniversityResponse {
+  id: string;
+  name: string;
+  slug: string;
+  currency: string;
+  baseFeeMinor: number;
+  commissionBps: number;
+  debtLimitMinor: number;
+  surgeMultiplier: number;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface CampusLandmarkResponse {
+  id: string;
+  universityId: string;
+  name: string;
+  zoneCode: string;
+  lat: number;
+  lng: number;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface UpdateUniversityPricingRequest {
+  baseFeeMinor?: number;
+  commissionBps?: number;
+  debtLimitMinor?: number;
+  surgeMultiplier?: number;
+  active?: boolean;
+}
+
+export interface CreateLandmarkRequest {
+  name: string;
+  zoneCode: string;
+  lat: number;
+  lng: number;
+}
+
+export interface RunnerPresenceRequest {
+  universityId: string;
+  lat: number;
+  lng: number;
+}
+
+export interface RunnerPresenceResponse {
+  runnerId: string;
+  universityId: string;
+  online: boolean;
+  cashBlocked: boolean;
+  heartbeatExpiresAt: string | null;
+}
+
+export interface DispatchOfferResponse {
+  offerId: string;
+  orderId: string;
+  universityId: string;
+  runnerId: string;
+  pickupLat: number;
+  pickupLng: number;
+  paymentMode: PaymentMode;
+  deliveryFeeMinor: number;
+  distanceMeters: number;
+  expiresAt: string;
+}
+
 const SESSION_STORAGE_KEY = 'digiyac.auth.session.v1';
 const SESSION_EVENT = 'digiyac:session';
 
@@ -289,10 +377,14 @@ export function distanceMeters(a: Coordinates, b: Coordinates): number {
   return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
 }
 
+export const BASE_DELIVERY_FEE_MINOR = 500;
+export const DISTANCE_STEP_METERS = 100;
+export const FEE_PER_DISTANCE_STEP_MINOR = 100;
+
 export function estimateDeliveryFeeMinor(pickup: Coordinates, dropoff: Coordinates): number {
   const meters = distanceMeters(pickup, dropoff);
-  const extraKm = meters > 500 ? Math.ceil((meters - 500) / 1000) : 0;
-  return 1_000 + extraKm * 300;
+  const distanceSteps = meters > 0 ? Math.ceil(meters / DISTANCE_STEP_METERS) : 0;
+  return BASE_DELIVERY_FEE_MINOR + distanceSteps * FEE_PER_DISTANCE_STEP_MINOR;
 }
 
 export async function fetchApi<T>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {
@@ -392,5 +484,64 @@ export const api = {
       fetchApi<WalletTransactionResponse[]>(`/api/v1/wallets/me/transactions?currency=${encodeURIComponent(currency)}`),
     systemSummary: (currency = 'GHS') =>
       fetchApi<PlatformFinanceSnapshot>(`/api/v1/wallets/system/summary?currency=${encodeURIComponent(currency)}`),
+  },
+  admin: {
+    listRunnerKyc: (status?: RunnerKycStatus) =>
+      fetchApi<AdminRunnerKycView[]>(
+        status ? `/api/v1/admin/runners/kyc?status=${encodeURIComponent(status)}` : '/api/v1/admin/runners/kyc',
+      ),
+    approveRunnerKyc: (userId: string) =>
+      fetchApi<AdminRunnerKycView>(`/api/v1/admin/runners/kyc/${encodeURIComponent(userId)}/approve`, {
+        method: 'POST',
+      }),
+    rejectRunnerKyc: (userId: string) =>
+      fetchApi<AdminRunnerKycView>(`/api/v1/admin/runners/kyc/${encodeURIComponent(userId)}/reject`, {
+        method: 'POST',
+      }),
+    suspendRunnerKyc: (userId: string) =>
+      fetchApi<AdminRunnerKycView>(`/api/v1/admin/runners/kyc/${encodeURIComponent(userId)}/suspend`, {
+        method: 'POST',
+      }),
+  },
+  campuses: {
+    listActive: () => fetchApi<UniversityResponse[]>('/api/v1/campuses'),
+    listAll: () => fetchApi<UniversityResponse[]>('/api/v1/campuses/all'),
+    updatePricing: (universityId: string, body: UpdateUniversityPricingRequest) =>
+      fetchApi<UniversityResponse>(`/api/v1/campuses/${encodeURIComponent(universityId)}/pricing`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+    listLandmarks: (universityId: string) =>
+      fetchApi<CampusLandmarkResponse[]>(`/api/v1/campuses/${encodeURIComponent(universityId)}/landmarks`),
+    createLandmark: (universityId: string, body: CreateLandmarkRequest) =>
+      fetchApi<CampusLandmarkResponse>(`/api/v1/campuses/${encodeURIComponent(universityId)}/landmarks`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    deactivateLandmark: (universityId: string, landmarkId: string) =>
+      fetchApi<null>(
+        `/api/v1/campuses/${encodeURIComponent(universityId)}/landmarks/${encodeURIComponent(landmarkId)}`,
+        { method: 'DELETE' },
+      ),
+  },
+  dispatch: {
+    goOnline: (body: RunnerPresenceRequest) =>
+      fetchApi<RunnerPresenceResponse>('/api/v1/dispatch/presence/online', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    heartbeat: (body: RunnerPresenceRequest) =>
+      fetchApi<RunnerPresenceResponse>('/api/v1/dispatch/presence/heartbeat', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    goOffline: (universityId: string) =>
+      fetchApi<RunnerPresenceResponse>(
+        `/api/v1/dispatch/presence/offline?universityId=${encodeURIComponent(universityId)}`,
+        { method: 'POST' },
+      ),
+    myOffers: () => fetchApi<DispatchOfferResponse[]>('/api/v1/dispatch/offers/my'),
+    declineOffer: (offerId: string) =>
+      fetchApi<null>(`/api/v1/dispatch/offers/${encodeURIComponent(offerId)}/decline`, { method: 'POST' }),
   },
 };

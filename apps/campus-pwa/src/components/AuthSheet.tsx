@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { api, DEFAULT_UNIVERSITY_ID, saveStoredSession } from '@digiyac/shared';
+import { useEffect, useState } from 'react';
+import { AuthForm, type AuthMode } from './AuthForm';
+import { BrandLogo } from './BrandLogo';
 
 interface AuthSheetProps {
   open: boolean;
@@ -8,216 +9,72 @@ interface AuthSheetProps {
   onAuthenticated?: () => void;
 }
 
-type AuthMode = 'login' | 'register' | 'guest';
-
 export function AuthSheet({ open, initialMode = 'login', onClose, onAuthenticated }: AuthSheetProps) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setMode(initialMode);
-      setError(null);
     }
   }, [open, initialMode]);
 
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      const res =
-        mode === 'login'
-          ? await api.auth.login({ identifier, password })
-          : mode === 'register'
-            ? await api.auth.register({
-              fullName,
-              phone,
-              email,
-              password,
-              universityId: DEFAULT_UNIVERSITY_ID,
-            })
-            : await api.auth.guest({
-              fullName,
-              phone,
-              universityId: DEFAULT_UNIVERSITY_ID,
-            });
-
-      if (res.data) {
-        saveStoredSession(res.data);
-        onAuthenticated?.();
-        onClose();
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed');
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
+      className="fixed inset-0 z-40 flex items-end justify-center bg-[#0b2230]/45 backdrop-blur-[2px] sm:items-center sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-sheet-title"
       onClick={onClose}
     >
       <div
-        className="sheet-enter safe-bottom w-full max-w-[440px] rounded-t-2xl border border-[var(--border)] bg-white p-5 sm:rounded-2xl sm:p-6"
+        className="sheet-enter max-h-[92dvh] w-full max-w-[420px] overflow-y-auto rounded-t-2xl bg-white px-6 pt-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:p-8"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h2 id="auth-sheet-title" className="text-base font-semibold text-[var(--ink)]">
-              {mode === 'login' ? 'Sign in to DIGIYAC' : mode === 'register' ? 'Create student account' : '10-second guest pass'}
-            </h2>
-            <p className="text-xs text-[var(--ink-muted)]">
-              {mode === 'guest'
-                ? 'Send a package right away using your phone number.'
-                : 'Send packages, track deliveries, or apply as a courier.'}
-            </p>
-          </div>
+        <div className="mb-6 flex items-center justify-between">
+          <BrandLogo />
           <button
             type="button"
             onClick={onClose}
-            className="pressable rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--ink-muted)]"
+            aria-label="Close authentication dialog"
+            className="pressable inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-[#0b2230]"
           >
-            Close
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M4 4L12 12M12 4L4 12"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+              />
+            </svg>
           </button>
         </div>
 
-        <div className="mb-4 grid grid-cols-3 gap-1 rounded-full bg-[var(--surface)] p-1">
-          {(
-            [
-              { id: 'login', label: 'Log in' },
-              { id: 'register', label: 'Sign up' },
-              { id: 'guest', label: 'Guest' },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setMode(tab.id);
-                setError(null);
-              }}
-              className={`pressable rounded-full py-1.5 text-xs font-bold ${mode === tab.id ? 'bg-[#a9e6ff] text-[#0b2230]' : 'text-slate-600'
-                }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3">
-          {mode !== 'login' && (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Full name</label>
-              <input
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="Ama Mensah"
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
-              />
-            </div>
-          )}
-
-          {mode === 'login' ? (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Phone or email</label>
-              <input
-                required
-                autoCapitalize="none"
-                autoCorrect="off"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="+233241234567 or ama@ttu.edu.gh"
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
-              />
-            </div>
-          ) : (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">WhatsApp phone</label>
-              <input
-                required
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+233241234567"
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
-              />
-            </div>
-          )}
-
-          {mode === 'register' && (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">University email</label>
-              <input
-                required
-                type="email"
-                autoCapitalize="none"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="ama@ttu.edu.gh"
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
-              />
-            </div>
-          )}
-
-          {mode !== 'guest' && (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--ink-muted)]">Password</label>
-              <input
-                required
-                type="password"
-                minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 8 characters"
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--brand)]"
-              />
-            </div>
-          )}
-
-          {error && (
-            <div role="alert" className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-tint)] px-3 py-2 text-xs font-medium text-[var(--danger)]">
-              {error}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={busy}
-            className="pressable min-h-12 w-full rounded-full bg-[#a9e6ff] px-6 py-3 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-60"
-          >
-            {busy
-              ? 'Connecting...'
-              : mode === 'login'
-                ? 'Log in'
-                : mode === 'register'
-                  ? 'Create account'
-                  : 'Continue as guest'}
-          </button>
-        </form>
+        <AuthForm
+          mode={mode}
+          headingId="auth-sheet-title"
+          onModeChange={setMode}
+          onSuccess={() => {
+            onAuthenticated?.();
+            onClose();
+          }}
+        />
       </div>
     </div>
   );
