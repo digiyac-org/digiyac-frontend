@@ -124,6 +124,24 @@ export interface RunnerKycResponse {
   online: boolean;
 }
 
+export interface AdminRunnerKycView {
+  userId: string;
+  universityId: string;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  matricNumber: string;
+  transportMode: TransportMode;
+  idDocumentUrl: string;
+  liveSelfieUrl: string;
+  guarantorPhone: string;
+  kycStatus: RunnerKycStatus;
+  trustTier: number;
+  ratingAvg: number;
+  online: boolean;
+  createdAt: string;
+}
+
 export interface CreateDeliveryOrderRequest {
   universityId: string;
   pickupLandmarkId?: string | null;
@@ -400,5 +418,23 @@ export const api = {
       fetchApi<WalletTransactionResponse[]>(`/api/v1/wallets/me/transactions?currency=${encodeURIComponent(currency)}`),
     systemSummary: (currency = 'GHS') =>
       fetchApi<PlatformFinanceSnapshot>(`/api/v1/wallets/system/summary?currency=${encodeURIComponent(currency)}`),
+  },
+  admin: {
+    listRunnerKyc: (status?: RunnerKycStatus) =>
+      fetchApi<AdminRunnerKycView[]>(
+        status ? `/api/v1/admin/runners/kyc?status=${encodeURIComponent(status)}` : '/api/v1/admin/runners/kyc',
+      ),
+    approveRunnerKyc: (userId: string) =>
+      fetchApi<AdminRunnerKycView>(`/api/v1/admin/runners/kyc/${encodeURIComponent(userId)}/approve`, {
+        method: 'POST',
+      }),
+    rejectRunnerKyc: (userId: string) =>
+      fetchApi<AdminRunnerKycView>(`/api/v1/admin/runners/kyc/${encodeURIComponent(userId)}/reject`, {
+        method: 'POST',
+      }),
+    suspendRunnerKyc: (userId: string) =>
+      fetchApi<AdminRunnerKycView>(`/api/v1/admin/runners/kyc/${encodeURIComponent(userId)}/suspend`, {
+        method: 'POST',
+      }),
   },
 };

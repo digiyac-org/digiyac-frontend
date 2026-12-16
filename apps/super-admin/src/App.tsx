@@ -11,10 +11,12 @@ import {
   getStoredSession,
   saveStoredSession,
   subscribeSession,
+  type AdminRunnerKycView,
   type AuthTokenResponse,
   type DeliveryOrderResponse,
   type PlatformFinanceSnapshot,
   type PublicTrackingResponse,
+  type RunnerKycStatus,
 } from '@digiyac/shared';
 
 const MAPBOX_TOKEN = (import.meta.env.VITE_MAPBOX_TOKEN as string | undefined)?.trim() ?? '';
@@ -355,18 +357,194 @@ function OrderInspectorPage() {
 }
 
 function CourierKycQueuePage() {
+  const session = useAdminSession();
+  const [statusFilter, setStatusFilter] = useState<RunnerKycStatus | 'ALL'>('PENDING_APPROVAL');
+  const [applications, setApplications] = useState<AdminRunnerKycView[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [busyUserId, setBusyUserId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function loadApplications(filter: RunnerKycStatus | 'ALL' = statusFilter) {
+    if (!session) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.admin.listRunnerKyc(filter === 'ALL' ? undefined : filter);
+      setApplications(res.data ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load courier KYC queue');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadApplications(statusFilter);
+  }, [session?.user.id, statusFilter]);
+
+  async function handleReview(userId: string, action: 'approve' | 'reject' | 'suspend') {
+    setBusyUserId(userId);
+    setError(null);
+    try {
+      if (action === 'approve') await api.admin.approveRunnerKyc(userId);
+      else if (action === 'reject') await api.admin.rejectRunnerKyc(userId);
+      else await api.admin.suspendRunnerKyc(userId);
+      await loadApplications(statusFilter);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update courier KYC status');
+    } finally {
+      setBusyUserId(null);
+    }
+  }
+
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold text-[var(--ink)]">Courier KYC Verification Queue</h1>
-        <p className="text-sm text-[var(--ink-muted)]">
-          Inspect student ID documents, live selfies, and bank account hashes before approving campus couriers.
-        </p>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold text-[var(--ink)]">Courier KYC Verification Queue</h1>
+          <p className="mt-0.5 text-sm text-[var(--ink-muted)]">
+            Inspect TTU student IDs, live selfies, and guarantor numbers before approving campus couriers.
+          </p>
+        </div>
+        {session && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void loadApplications(statusFilter)}
+            className="pressable hover-surface rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-xs font-bold text-[var(--ink)]"
+          >
+            {loading ? 'Refreshing...' : 'Refresh queue'}
+          </button>
+        )}
       </div>
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 text-xs text-[var(--ink-muted)]">
-        Couriers submit KYC via <code className="rounded bg-[var(--surface-2)] px-1.5 py-0.5">POST /api/v1/runners/kyc</code>.
-        Admin approval queue endpoints will bind directly into this table once the <code className="rounded bg-[var(--surface-2)] px-1.5 py-0.5">admin</code> module ships.
-      </div>
+
+      {!session && (
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-xs text-[var(--ink-muted)]">
+          Sign in with an <strong className="text-[var(--ink)]">ADMIN</strong> or{' '}
+          <strong className="text-[var(--ink)]">SUPER_ADMIN</strong> account to review courier KYC applications.
+        </div>
+      )}
+
+      {session && (
+        <>
+          <div role="group" aria-label="Filter KYC status" className="inline-flex flex-wrap gap-1.5 rounded-xl bg-slate-100 p-1">
+            {(
+              [
+                { id: 'PENDING_APPROVAL', label: 'Pending' },
+                { id: 'APPROVED', label: 'Approved' },
+                { id: 'REJECTED', label: 'Rejected' },
+                { id: 'SUSPENDED', label: 'Suspended' },
+                { id: 'ALL', label: 'All' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={statusFilter === tab.id}
+                onClick={() => setStatusFilter(tab.id)}
+                className={`pressable rounded-lg px-3 py-1.5 text-xs font-bold ${
+                  statusFilter === tab.id ? 'bg-white text-[#0b2230]' : 'text-slate-600 hover:text-[#0b2230]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {error && (
+            <div role="alert" className="rounded-xl bg-[var(--danger-tint)] px-4 py-3 text-xs font-medium text-[var(--danger)]">
+              {error}
+            </div>
+          )}
+
+          {applications.length === 0 ? (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-xs text-[var(--ink-muted)]">
+              {loading ? 'Loading courier applications...' : 'No courier KYC applications in this state.'}
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--bg)]">
+              <table className="w-full min-w-[760px] text-left text-xs">
+                <thead className="border-b border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Student</th>
+                    <th className="px-4 py-3 font-semibold">Matric &amp; Mode</th>
+                    <th className="px-4 py-3 font-semibold">Documents</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                    <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {applications.map((app) => (
+                    <tr key={app.userId} className="text-[var(--ink)]">
+                      <td className="px-4 py-3.5">
+                        <div className="font-bold">{app.fullName}</div>
+                        <div className="text-[11px] text-[var(--ink-muted)]">
+                          {app.phone} {app.email ? `· ${app.email}` : ''}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 tabular-nums">
+                        <div className="font-semibold">{app.matricNumber}</div>
+                        <div className="text-[11px] text-[var(--ink-muted)]">
+                          {app.transportMode} · Guarantor: {app.guarantorPhone}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex flex-wrap gap-3 font-semibold text-[#0369a1]">
+                          <a href={app.idDocumentUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                            Student ID
+                          </a>
+                          <a href={app.liveSelfieUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                            Live selfie
+                          </a>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className="inline-flex rounded-full bg-[#e6f7ff] px-2.5 py-1 text-[11px] font-bold text-[#0b2230]">
+                          {app.kycStatus}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <div className="inline-flex flex-wrap justify-end gap-2">
+                          {app.kycStatus !== 'APPROVED' && (
+                            <button
+                              type="button"
+                              disabled={busyUserId === app.userId}
+                              onClick={() => void handleReview(app.userId, 'approve')}
+                              className="pressable rounded-full bg-[#a9e6ff] px-3.5 py-1.5 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-50"
+                            >
+                              Approve
+                            </button>
+                          )}
+                          {app.kycStatus === 'PENDING_APPROVAL' && (
+                            <button
+                              type="button"
+                              disabled={busyUserId === app.userId}
+                              onClick={() => void handleReview(app.userId, 'reject')}
+                              className="pressable rounded-full border border-[var(--border)] px-3.5 py-1.5 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--danger-tint)] disabled:opacity-50"
+                            >
+                              Reject
+                            </button>
+                          )}
+                          {app.kycStatus === 'APPROVED' && (
+                            <button
+                              type="button"
+                              disabled={busyUserId === app.userId}
+                              onClick={() => void handleReview(app.userId, 'suspend')}
+                              className="pressable rounded-full border border-[var(--border)] px-3.5 py-1.5 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--danger-tint)] disabled:opacity-50"
+                            >
+                              Suspend
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
