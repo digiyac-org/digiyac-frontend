@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
-import { clearStoredSession } from '@digiyac/shared';
+import { useEffect, useState } from 'react';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { api, clearStoredSession, saveStoredSession } from '@digiyac/shared';
 import { AuthSheet } from './components/AuthSheet';
 import { BrandLogo } from './components/BrandLogo';
 import { useSession } from './hooks/useSession';
@@ -23,11 +23,39 @@ function AppShell() {
     setAuthOpen(true);
   }
 
+  useEffect(() => {
+    if (!session?.accessToken) return;
+    let cancelled = false;
+
+    async function syncSessionRole() {
+      try {
+        const meRes = await api.auth.me();
+        if (cancelled || !meRes.data || !session) return;
+        if (meRes.data.role !== session.user.role) {
+          const refreshed = await api.auth.refresh();
+          if (!cancelled && refreshed.data) {
+            saveStoredSession(refreshed.data);
+          }
+        }
+      } catch {
+        // ignore transient background sync errors
+      }
+    }
+
+    void syncSessionRole();
+    const onFocus = () => void syncSessionRole();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [session?.user.id, session?.user.role]);
+
   const isAuthRoute = location.pathname === '/login' || location.pathname === '/signup';
   const isHome = location.pathname === '/';
   const isSend = location.pathname.startsWith('/send');
   const isOrders = location.pathname.startsWith('/orders') || location.pathname.startsWith('/d/');
-  const isCourier = location.pathname.startsWith('/runner');
+  const isCourier = location.pathname.startsWith('/runner') || location.pathname.startsWith('/courier');
   const isCourierRole =
     session?.user.role === 'RUNNER' || session?.user.role === 'ADMIN' || session?.user.role === 'SUPER_ADMIN';
 
@@ -83,7 +111,7 @@ function AppShell() {
                 </Link>
               ) : (
                 <Link
-                  to={session ? '/runner' : '/signup?intent=courier'}
+                  to="/runner"
                   className={`pressable py-1 text-sm ${isCourier ? 'font-bold text-[#0b2230]' : 'font-medium text-slate-500 hover:text-[#0b2230]'
                     }`}
                 >
@@ -142,6 +170,7 @@ function AppShell() {
           <Route path="/orders" element={<ActivityPage onRequireAuth={() => openAuth('login')} />} />
           <Route path="/d/:code" element={<TrackingPage />} />
           <Route path="/runner" element={<CourierHubPage onRequireAuth={() => openAuth('login')} />} />
+          <Route path="/courier" element={<Navigate to="/runner" replace />} />
         </Routes>
       </main>
 
@@ -160,7 +189,7 @@ function AppShell() {
               <Link to="/orders" className="hover:text-[#0b2230]">
                 Activity
               </Link>
-              <Link to="/signup?intent=courier" className="hover:text-[#0b2230]">
+              <Link to="/runner" className="hover:text-[#0b2230]">
                 Become a courier
               </Link>
               <a href="/#campus-radar" className="hover:text-[#0b2230]">

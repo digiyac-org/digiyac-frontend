@@ -154,10 +154,12 @@ export function StudentDashboardPage() {
     setSavedPlaces(loadSavedPlaces(session?.user.id));
   }, [session?.user.id]);
 
-  async function loadDashboard() {
+  async function loadDashboard(silent = false) {
     if (!session) return;
-    setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const [ordersResult, walletResult] = await Promise.allSettled([
         api.deliveries.myOrders(),
@@ -166,7 +168,7 @@ export function StudentDashboardPage() {
 
       if (ordersResult.status === 'fulfilled') {
         setOrders(ordersResult.value.data ?? []);
-      } else {
+      } else if (!silent) {
         setError(
           ordersResult.reason instanceof Error
             ? ordersResult.reason.message
@@ -178,13 +180,35 @@ export function StudentDashboardPage() {
         setWallet(walletResult.value.data);
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
   useEffect(() => {
     void loadDashboard();
   }, [session?.user.id]);
+
+  const hasLiveActiveOrder = orders.some(
+    (order) =>
+      order.status === 'AWAITING_PAYMENT' ||
+      order.status === 'SEARCHING_RUNNER' ||
+      order.status === 'ASSIGNED' ||
+      order.status === 'ARRIVED_PICKUP' ||
+      order.status === 'IN_TRANSIT',
+  );
+
+  useEffect(() => {
+    if (!session || !hasLiveActiveOrder) return;
+    const interval = window.setInterval(() => {
+      void loadDashboard(true);
+    }, 4_000);
+    const onFocus = () => void loadDashboard(true);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [session?.user.id, hasLiveActiveOrder]);
 
   function handleSwapPins() {
     setSwapCount((c) => c + 1);

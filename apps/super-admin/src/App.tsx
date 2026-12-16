@@ -365,23 +365,42 @@ function CourierKycQueuePage() {
   const [loading, setLoading] = useState(false);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<{ title: string; url: string } | null>(null);
 
-  async function loadApplications(filter: RunnerKycStatus | 'ALL' = statusFilter) {
+  async function loadApplications(filter: RunnerKycStatus | 'ALL' = statusFilter, silent = false) {
     if (!session) return;
-    setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const res = await api.admin.listRunnerKyc(filter === 'ALL' ? undefined : filter);
       setApplications(res.data ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load courier KYC queue');
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Unable to load courier KYC queue');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
   useEffect(() => {
     void loadApplications(statusFilter);
+  }, [session?.user.id, statusFilter]);
+
+  // Live 5s background sync + window focus refresh
+  useEffect(() => {
+    if (!session) return;
+    const interval = window.setInterval(() => {
+      void loadApplications(statusFilter, true);
+    }, 5_000);
+    const onFocus = () => void loadApplications(statusFilter, true);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
   }, [session?.user.id, statusFilter]);
 
   async function handleReview(userId: string, action: 'approve' | 'reject' | 'suspend') {
@@ -392,6 +411,7 @@ function CourierKycQueuePage() {
       else if (action === 'reject') await api.admin.rejectRunnerKyc(userId);
       else await api.admin.suspendRunnerKyc(userId);
       await loadApplications(statusFilter);
+      window.dispatchEvent(new CustomEvent('digiyac:kyc-updated'));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update courier KYC status');
     } finally {
@@ -491,13 +511,35 @@ function CourierKycQueuePage() {
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
-                        <div className="flex flex-wrap gap-3 font-semibold text-[#0369a1]">
-                          <a href={app.idDocumentUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-                            Student ID
-                          </a>
-                          <a href={app.liveSelfieUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-                            Live selfie
-                          </a>
+                        <div className="flex flex-wrap items-center gap-3 font-semibold text-[#0369a1]">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewDoc({ title: `${app.fullName} · Student ID`, url: app.idDocumentUrl })}
+                            className="inline-flex items-center gap-1.5 underline underline-offset-4 hover:text-[#0b2230]"
+                          >
+                            {app.idDocumentUrl.startsWith('data:image/') && (
+                              <img
+                                src={app.idDocumentUrl}
+                                alt=""
+                                className="h-6 w-8 rounded border border-slate-200 object-cover"
+                              />
+                            )}
+                            <span>Student ID</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPreviewDoc({ title: `${app.fullName} · Live Selfie`, url: app.liveSelfieUrl })}
+                            className="inline-flex items-center gap-1.5 underline underline-offset-4 hover:text-[#0b2230]"
+                          >
+                            {app.liveSelfieUrl.startsWith('data:image/') && (
+                              <img
+                                src={app.liveSelfieUrl}
+                                alt=""
+                                className="h-6 w-6 rounded-full border border-slate-200 object-cover"
+                              />
+                            )}
+                            <span>Live selfie</span>
+                          </button>
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
@@ -546,6 +588,39 @@ function CourierKycQueuePage() {
             </div>
           )}
         </>
+      )}
+
+      {previewDoc && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={previewDoc.title}
+          onClick={() => setPreviewDoc(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--border)] bg-white shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
+              <div className="text-sm font-bold text-[#0b2230]">{previewDoc.title}</div>
+              <button
+                type="button"
+                onClick={() => setPreviewDoc(null)}
+                className="pressable rounded-full border border-[var(--border)] px-3 py-1 text-xs font-semibold text-[#0b2230]"
+              >
+                Close
+              </button>
+            </div>
+            <div className="flex max-h-[75vh] items-center justify-center bg-slate-50 p-4">
+              <img
+                src={previewDoc.url}
+                alt={previewDoc.title}
+                className="max-h-[68vh] w-auto rounded-xl object-contain"
+              />
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -845,6 +920,34 @@ function AdminLayout() {
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [pendingKycCount, setPendingKycCount] = useState(0);
+
+  useEffect(() => {
+    if (!session) {
+      setPendingKycCount(0);
+      return;
+    }
+    let cancelled = false;
+    async function loadPendingCount() {
+      try {
+        const res = await api.admin.listRunnerKyc('PENDING_APPROVAL');
+        if (!cancelled) setPendingKycCount(res.data?.length ?? 0);
+      } catch {
+        // ignore transient badge polling errors
+      }
+    }
+    void loadPendingCount();
+    const interval = window.setInterval(() => void loadPendingCount(), 5_000);
+    const onRefresh = () => void loadPendingCount();
+    window.addEventListener('focus', onRefresh);
+    window.addEventListener('digiyac:kyc-updated', onRefresh);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onRefresh);
+      window.removeEventListener('digiyac:kyc-updated', onRefresh);
+    };
+  }, [session?.user.id]);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -904,11 +1007,16 @@ function AdminLayout() {
               <Link
                 key={item.path}
                 to={item.path}
-                className={`pressable block rounded-xl px-3 py-2.5 text-xs font-bold ${
+                className={`pressable flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-bold ${
                   active ? 'bg-[#a9e6ff] text-[#0b2230]' : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                {item.label}
+                <span>{item.label}</span>
+                {item.path === '/kyc' && pendingKycCount > 0 && (
+                  <span className="rounded-full bg-[#0b2230] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                    {pendingKycCount}
+                  </span>
+                )}
               </Link>
             );
           })}

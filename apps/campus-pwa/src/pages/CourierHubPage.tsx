@@ -2,9 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   api,
+  ApiError,
   CAMPUS_LANDMARKS,
   DEFAULT_UNIVERSITY_ID,
+  distanceMeters,
   formatMinorCurrency,
+  saveStoredSession,
   type DeliveryOrderResponse,
   type DispatchOfferResponse,
   type RunnerKycResponse,
@@ -20,11 +23,50 @@ interface CourierHubPageProps {
   onRequireAuth: () => void;
 }
 
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const MAX_IMAGE_DIM = 960;
+
+function readAndCompressImage(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    return Promise.reject(new Error('Please select an image file (JPG, PNG, or WebP).'));
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return Promise.reject(new Error('Image is too large. Please choose a photo under 10 MB.'));
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Unable to read image file.'));
+    reader.onload = () => {
+      const src = typeof reader.result === 'string' ? reader.result : '';
+      const img = new Image();
+      img.onerror = () => reject(new Error('Unable to process selected image.'));
+      img.onload = () => {
+        const scale = Math.min(1, MAX_IMAGE_DIM / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(src);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
   const session = useSession();
 
   const [kyc, setKyc] = useState<RunnerKycResponse | null>(null);
   const [kycMissing, setKycMissing] = useState(false);
+  const [resubmitting, setResubmitting] = useState(false);
   const [wallet, setWallet] = useState<WalletSummaryResponse | null>(null);
   const [transactions, setTransactions] = useState<WalletTransactionResponse[]>([]);
   const [activeOrders, setActiveOrders] = useState<DeliveryOrderResponse[]>([]);
@@ -36,7 +78,9 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
   const [bankCode, setBankCode] = useState('MTN');
   const [accountNumber, setAccountNumber] = useState('');
   const [idDocumentUrl, setIdDocumentUrl] = useState('');
+  const [idFileName, setIdFileName] = useState('');
   const [liveSelfieUrl, setLiveSelfieUrl] = useState('');
+  const [selfieFileName, setSelfieFileName] = useState('');
   const [guarantorPhone, setGuarantorPhone] = useState('');
   const [transportMode, setTransportMode] = useState<TransportMode>('FOOT');
   const [kycSubmitting, setKycSubmitting] = useState(false);
@@ -52,11 +96,14 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
   const [presence, setPresence] = useState<RunnerPresenceResponse | null>(null);
   const [offers, setOffers] = useState<DispatchOfferResponse[]>([]);
   const [presenceBusy, setPresenceBusy] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  async function loadCourierWorkspace() {
+  async function loadCourierWorkspace(silent = false) {
     if (!session) return;
-    setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       let currentKyc: RunnerKycResponse | null = null;
       try {
@@ -64,29 +111,52 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
         currentKyc = kycRes.data;
         setKyc(currentKyc);
         setKycMissing(false);
-      } catch {
-        setKyc(null);
-        setKycMissing(true);
+      } catch (kycErr) {
+        if (kycErr instanceof ApiError && kycErr.status === 404) {
+          setKyc(null);
+          setKycMissing(true);
+        } else {
+          throw kycErr;
+        }
       }
 
       if (currentKyc?.kycStatus === 'APPROVED') {
-        const [walletRes, txRes, activeRes] = await Promise.all([
+        if (
+          session.user.role !== 'RUNNER' &&
+          session.user.role !== 'ADMIN' &&
+          session.user.role !== 'SUPER_ADMIN'
+        ) {
+          try {
+            const refreshed = await api.auth.refresh();
+            if (refreshed.data) saveStoredSession(refreshed.data);
+          } catch {
+            // keep existing session if refresh transiently fails
+          }
+        }
+        const universityId = session.user.universityId ?? DEFAULT_UNIVERSITY_ID;
+        const [walletRes, txRes, activeRes, presenceRes, offersRes] = await Promise.all([
           api.wallets.me('GHS'),
           api.wallets.myTransactions('GHS'),
           api.deliveries.runnerActive(),
+          api.dispatch.myPresence(universityId).catch(() => null),
+          api.dispatch.myOffers().catch(() => null),
         ]);
         setWallet(walletRes.data);
         setTransactions(txRes.data ?? []);
         setActiveOrders(activeRes.data ?? []);
+        if (presenceRes?.data) setPresence(presenceRes.data);
+        if (offersRes?.data) setOffers(offersRes.data);
       } else {
         setWallet(null);
         setTransactions([]);
         setActiveOrders([]);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load courier workspace');
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Unable to load courier workspace');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
@@ -94,15 +164,37 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
     void loadCourierWorkspace();
   }, [session?.user.id]);
 
+  // Auto-sync KYC status while awaiting admin review
+  useEffect(() => {
+    if (!session || kyc?.kycStatus !== 'PENDING_APPROVAL') return;
+    const interval = window.setInterval(() => {
+      void loadCourierWorkspace(true);
+    }, 5_000);
+    const onFocus = () => void loadCourierWorkspace(true);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [session?.user.id, kyc?.kycStatus]);
+
   function resolveCourierCoords(): Promise<{ lat: number; lng: number }> {
-    const fallback = CAMPUS_LANDMARKS[0]?.coords ?? { lat: 4.9091148, lng: -1.7564459 };
+    const campusPin = CAMPUS_LANDMARKS[0]?.coords ?? { lat: 4.9091148, lng: -1.7564459 };
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      return Promise.resolve(fallback);
+      return Promise.resolve(campusPin);
     }
     return new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(
-        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () => resolve(fallback),
+        (pos) => {
+          const gps = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          // Keep couriers testing off-campus or via desktop IP geolocation snapped to TTU
+          if (distanceMeters(gps, campusPin) > 3_000) {
+            resolve(campusPin);
+          } else {
+            resolve(gps);
+          }
+        },
+        () => resolve(campusPin),
         { enableHighAccuracy: true, timeout: 4000, maximumAge: 15_000 },
       );
     });
@@ -143,7 +235,11 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
       } catch {
         // ignore transient polling errors
       }
-    }, 5_000);
+    }, 2_500);
+
+    const countdownInterval = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1_000);
 
     const heartbeatInterval = window.setInterval(async () => {
       try {
@@ -157,13 +253,35 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
 
     return () => {
       window.clearInterval(offerInterval);
+      window.clearInterval(countdownInterval);
       window.clearInterval(heartbeatInterval);
     };
   }, [presence?.online, session?.user.id]);
 
+  async function handleImageUpload(file: File | undefined, kind: 'id' | 'selfie') {
+    if (!file) return;
+    setError(null);
+    try {
+      const dataUrl = await readAndCompressImage(file);
+      if (kind === 'id') {
+        setIdDocumentUrl(dataUrl);
+        setIdFileName(file.name);
+      } else {
+        setLiveSelfieUrl(dataUrl);
+        setSelfieFileName(file.name);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to upload photo');
+    }
+  }
+
   async function handleSubmitKyc(e: FormEvent) {
     e.preventDefault();
     if (!session) return;
+    if (!idDocumentUrl.trim() || !liveSelfieUrl.trim()) {
+      setError('Please upload both your TTU Student ID card photo and a live selfie.');
+      return;
+    }
     setKycSubmitting(true);
     setError(null);
     try {
@@ -179,6 +297,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
       });
       setKyc(res.data);
       setKycMissing(false);
+      setResubmitting(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'KYC submission failed');
     } finally {
@@ -234,17 +353,30 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
     );
   }
 
-  // State 1: Regular student who has NOT applied to be a courier yet
-  if (kycMissing) {
+  // State 1: Regular student who has NOT applied to be a courier yet (or editing a rejected application)
+  if (kycMissing || resubmitting) {
     return (
       <div className="mx-auto max-w-lg space-y-6">
-        <div>
-          <h1 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-[#0b2230] sm:text-3xl">
-            Apply as a TTU courier
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            Your account is currently set up for sending packages. Submit your student ID and payout details once to unlock the courier workspace and keep 80% per delivery.
-          </p>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h1 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-[#0b2230] sm:text-3xl">
+              {resubmitting ? 'Update & resubmit courier KYC' : 'Apply as a TTU courier'}
+            </h1>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              {resubmitting
+                ? 'Fix your TTU student ID, selfie link, or payout details and resubmit for immediate admin review.'
+                : 'Your account is currently set up for sending packages. Submit your student ID and payout details once to unlock the courier workspace and keep 80% per delivery.'}
+            </p>
+          </div>
+          {resubmitting && (
+            <button
+              type="button"
+              onClick={() => setResubmitting(false)}
+              className="pressable shrink-0 rounded-full border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+          )}
         </div>
 
         {error && (
@@ -319,31 +451,115 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
           </div>
 
           <div>
-            <label htmlFor="kyc-id-url" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
-              Student ID card photo URL
+            <label htmlFor="kyc-id-file" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
+              Student ID card photo
             </label>
             <input
-              id="kyc-id-url"
-              required
-              value={idDocumentUrl}
-              onChange={(e) => setIdDocumentUrl(e.target.value)}
-              placeholder="https://..."
-              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm text-[#0b2230] placeholder:text-slate-500 outline-none focus:border-[#0284c7] focus:bg-white"
+              id="kyc-id-file"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => {
+                void handleImageUpload(e.target.files?.[0], 'id');
+                e.currentTarget.value = '';
+              }}
+              className="sr-only"
             />
+            {idDocumentUrl ? (
+              <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+                <img
+                  src={idDocumentUrl}
+                  alt="Student ID preview"
+                  className="h-14 w-20 shrink-0 rounded-lg border border-slate-200 object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-semibold text-[#0b2230]">
+                    {idFileName || 'Student ID uploaded'}
+                  </div>
+                  <div className="mt-1 flex gap-3 text-[11px] font-semibold">
+                    <label htmlFor="kyc-id-file" className="cursor-pointer text-[#0369a1] hover:underline">
+                      Change photo
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIdDocumentUrl('');
+                        setIdFileName('');
+                      }}
+                      className="text-[var(--danger)] hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <label
+                htmlFor="kyc-id-file"
+                className="pressable flex min-h-14 cursor-pointer items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-3 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284c7] hover:bg-white"
+              >
+                <span>Choose Student ID photo from device</span>
+                <span className="rounded-full bg-[#a9e6ff] px-3 py-1 text-[11px] font-bold text-[#0b2230]">
+                  Upload
+                </span>
+              </label>
+            )}
           </div>
 
           <div>
-            <label htmlFor="kyc-selfie-url" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
-              Live selfie URL
+            <label htmlFor="kyc-selfie-file" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
+              Live selfie photo
             </label>
             <input
-              id="kyc-selfie-url"
-              required
-              value={liveSelfieUrl}
-              onChange={(e) => setLiveSelfieUrl(e.target.value)}
-              placeholder="https://..."
-              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm text-[#0b2230] placeholder:text-slate-500 outline-none focus:border-[#0284c7] focus:bg-white"
+              id="kyc-selfie-file"
+              type="file"
+              accept="image/*"
+              capture="user"
+              onChange={(e) => {
+                void handleImageUpload(e.target.files?.[0], 'selfie');
+                e.currentTarget.value = '';
+              }}
+              className="sr-only"
             />
+            {liveSelfieUrl ? (
+              <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+                <img
+                  src={liveSelfieUrl}
+                  alt="Live selfie preview"
+                  className="h-14 w-14 shrink-0 rounded-full border border-slate-200 object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-semibold text-[#0b2230]">
+                    {selfieFileName || 'Selfie uploaded'}
+                  </div>
+                  <div className="mt-1 flex gap-3 text-[11px] font-semibold">
+                    <label htmlFor="kyc-selfie-file" className="cursor-pointer text-[#0369a1] hover:underline">
+                      Retake / change
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLiveSelfieUrl('');
+                        setSelfieFileName('');
+                      }}
+                      className="text-[var(--danger)] hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <label
+                htmlFor="kyc-selfie-file"
+                className="pressable flex min-h-14 cursor-pointer items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-3 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284c7] hover:bg-white"
+              >
+                <span>Take or choose a live selfie</span>
+                <span className="rounded-full bg-[#a9e6ff] px-3 py-1 text-[11px] font-bold text-[#0b2230]">
+                  Upload
+                </span>
+              </label>
+            )}
           </div>
 
           <div>
@@ -401,12 +617,26 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 pt-2">
-          <Link
-            to="/send"
-            className="pressable inline-flex min-h-10 items-center rounded-full bg-[#a9e6ff] px-5 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
-          >
-            Send a package
-          </Link>
+          {kyc.kycStatus === 'REJECTED' ? (
+            <button
+              type="button"
+              onClick={() => {
+                setMatricNumber(kyc.matricNumber);
+                setTransportMode(kyc.transportMode);
+                setResubmitting(true);
+              }}
+              className="pressable inline-flex min-h-10 items-center rounded-full bg-[#a9e6ff] px-5 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+            >
+              Edit &amp; resubmit KYC
+            </button>
+          ) : (
+            <Link
+              to="/send"
+              className="pressable inline-flex min-h-10 items-center rounded-full bg-[#a9e6ff] px-5 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+            >
+              Send a package
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => void loadCourierWorkspace()}
@@ -516,49 +746,61 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                   <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
                     Incoming Offers ({offers.length})
                   </div>
-                  {offers.map((offer) => (
-                    <div
-                      key={offer.offerId}
-                      className="space-y-2 rounded-xl border border-[#0284c7]/30 bg-[#a9e6ff]/15 p-3 text-xs"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[var(--ink)] tabular-nums">
-                          {formatMinorCurrency(offer.deliveryFeeMinor, 'GHS')} · {offer.paymentMode}
-                        </span>
-                        <span className="text-[11px] font-medium text-[var(--ink-muted)] tabular-nums">
-                          {Math.round(offer.distanceMeters)}m away
-                        </span>
+                  {offers.map((offer) => {
+                    const secondsLeft = Math.max(0, Math.ceil((Date.parse(offer.expiresAt) - nowMs) / 1000));
+                    return (
+                      <div
+                        key={offer.offerId}
+                        className="space-y-2 rounded-xl border border-[#0284c7]/30 bg-[#a9e6ff]/15 p-3 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[var(--ink)] tabular-nums">
+                            {formatMinorCurrency(offer.deliveryFeeMinor, 'GHS')} · {offer.paymentMode}
+                          </span>
+                          <span className="rounded-full bg-[#0b2230] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                            {secondsLeft}s left
+                          </span>
+                        </div>
+                        <div className="font-semibold text-[var(--ink)]">
+                          {offer.pickupLabel} to {offer.dropoffLabel}
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
+                          <span className="truncate">{offer.packageDescription}</span>
+                          <span className="shrink-0 tabular-nums">
+                            {offer.trackingCode} · {Math.round(offer.distanceMeters)}m
+                          </span>
+                        </div>
+                        <div className="flex gap-2 pt-0.5">
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() =>
+                              void runTripAction(async () => {
+                                await api.deliveries.accept(offer.orderId);
+                                setOffers((prev) => prev.filter((item) => item.offerId !== offer.offerId));
+                              })
+                            }
+                            className="pressable flex-1 rounded-full bg-[#a9e6ff] py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-50"
+                          >
+                            Accept delivery
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() =>
+                              void runTripAction(async () => {
+                                await api.dispatch.declineOffer(offer.offerId);
+                                setOffers((prev) => prev.filter((item) => item.offerId !== offer.offerId));
+                              })
+                            }
+                            className="pressable rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-xs font-semibold text-[var(--ink)] disabled:opacity-50"
+                          >
+                            Decline
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          disabled={busyAction}
-                          onClick={() =>
-                            void runTripAction(async () => {
-                              await api.deliveries.accept(offer.orderId);
-                              setOffers((prev) => prev.filter((item) => item.offerId !== offer.offerId));
-                            })
-                          }
-                          className="pressable flex-1 rounded-full bg-[#a9e6ff] py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-50"
-                        >
-                          Accept delivery
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyAction}
-                          onClick={() =>
-                            void runTripAction(async () => {
-                              await api.dispatch.declineOffer(offer.offerId);
-                              setOffers((prev) => prev.filter((item) => item.offerId !== offer.offerId));
-                            })
-                          }
-                          className="pressable rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-xs font-semibold text-[var(--ink)] disabled:opacity-50"
-                        >
-                          Decline
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

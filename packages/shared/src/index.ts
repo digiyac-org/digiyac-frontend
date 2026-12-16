@@ -307,8 +307,12 @@ export interface RunnerPresenceResponse {
 export interface DispatchOfferResponse {
   offerId: string;
   orderId: string;
+  trackingCode: string;
   universityId: string;
   runnerId: string;
+  pickupLabel: string;
+  dropoffLabel: string;
+  packageDescription: string;
   pickupLat: number;
   pickupLng: number;
   paymentMode: PaymentMode;
@@ -387,18 +391,33 @@ export function estimateDeliveryFeeMinor(pickup: Coordinates, dropoff: Coordinat
   return BASE_DELIVERY_FEE_MINOR + distanceSteps * FEE_PER_DISTANCE_STEP_MINOR;
 }
 
-export async function fetchApi<T>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+export interface FetchApiOptions extends RequestInit {
+  skipSessionClearOn401?: boolean;
+}
+
+export async function fetchApi<T>(path: string, init?: FetchApiOptions): Promise<ApiResponse<T>> {
   const session = getStoredSession();
+  const { skipSessionClearOn401, ...requestInit } = init ?? {};
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...(init?.headers as Record<string, string> | undefined),
+    ...(requestInit.headers as Record<string, string> | undefined),
   };
   if (session?.accessToken && !headers['Authorization']) {
     headers['Authorization'] = `Bearer ${session.accessToken}`;
   }
 
   const response = await fetch(path, {
-    ...init,
+    ...requestInit,
     headers,
   });
 
@@ -411,10 +430,10 @@ export async function fetchApi<T>(path: string, init?: RequestInit): Promise<Api
   }
 
   if (!response.ok || !payload?.success) {
-    if (response.status === 401 && session?.accessToken) {
+    if (response.status === 401 && session?.accessToken && !skipSessionClearOn401) {
       clearStoredSession();
     }
-    throw new Error(payload?.message || `Request failed (${response.status})`);
+    throw new ApiError(payload?.message || `Request failed (${response.status})`, response.status);
   }
   return payload;
 }
@@ -430,7 +449,12 @@ export const api = {
       fetchApi<AuthTokenResponse>('/api/v1/auth/login', { method: 'POST', body: JSON.stringify(body) }),
     guest: (body: GuestCheckoutRequest) =>
       fetchApi<AuthTokenResponse>('/api/v1/auth/guest', { method: 'POST', body: JSON.stringify(body) }),
-    me: () => fetchApi<UserSummary>('/api/v1/auth/me'),
+    me: () => fetchApi<UserSummary>('/api/v1/auth/me', { skipSessionClearOn401: true }),
+    refresh: () =>
+      fetchApi<AuthTokenResponse>('/api/v1/auth/refresh', {
+        method: 'POST',
+        skipSessionClearOn401: true,
+      }),
   },
   runners: {
     submitKyc: (body: SubmitRunnerKycRequest) =>
@@ -525,6 +549,11 @@ export const api = {
       ),
   },
   dispatch: {
+    myPresence: (universityId: string) =>
+      fetchApi<RunnerPresenceResponse>(
+        `/api/v1/dispatch/presence/me?universityId=${encodeURIComponent(universityId)}`,
+        { skipSessionClearOn401: true },
+      ),
     goOnline: (body: RunnerPresenceRequest) =>
       fetchApi<RunnerPresenceResponse>('/api/v1/dispatch/presence/online', {
         method: 'POST',
@@ -540,7 +569,7 @@ export const api = {
         `/api/v1/dispatch/presence/offline?universityId=${encodeURIComponent(universityId)}`,
         { method: 'POST' },
       ),
-    myOffers: () => fetchApi<DispatchOfferResponse[]>('/api/v1/dispatch/offers/my'),
+    myOffers: () => fetchApi<DispatchOfferResponse[]>('/api/v1/dispatch/offers/my', { skipSessionClearOn401: true }),
     declineOffer: (offerId: string) =>
       fetchApi<null>(`/api/v1/dispatch/offers/${encodeURIComponent(offerId)}/decline`, { method: 'POST' }),
   },

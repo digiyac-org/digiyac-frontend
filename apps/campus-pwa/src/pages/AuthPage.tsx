@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { getStoredSession } from '@digiyac/shared';
 import { AuthForm, type AuthMode, type SignupIntent } from '../components/AuthForm';
 import { BrandLogo } from '../components/BrandLogo';
 import { useSession } from '../hooks/useSession';
@@ -19,7 +20,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
   );
 
   const from = (location.state as { from?: string } | null)?.from;
-  const redirectTarget = from && from !== '/login' && from !== '/signup' ? from : '/';
+  const explicitTarget = from && from !== '/login' && from !== '/signup' ? from : null;
 
   useEffect(() => {
     setMode(initialMode);
@@ -33,9 +34,12 @@ export function AuthPage({ initialMode }: AuthPageProps) {
 
   useEffect(() => {
     if (session) {
-      navigate(redirectTarget, { replace: true });
+      const target =
+        explicitTarget ??
+        (signupIntent === 'courier' || session.user.role === 'RUNNER' ? '/runner' : '/');
+      navigate(target, { replace: true });
     }
-  }, [session, navigate, redirectTarget]);
+  }, [session, navigate, explicitTarget, signupIntent]);
 
   function handleModeChange(next: AuthMode) {
     if (next === 'login') {
@@ -77,10 +81,13 @@ export function AuthPage({ initialMode }: AuthPageProps) {
           onSignupIntentChange={handleIntentChange}
           onModeChange={handleModeChange}
           onSuccess={(intent) => {
-            if (intent === 'courier') {
+            const role = getStoredSession()?.user.role;
+            if (explicitTarget) {
+              navigate(explicitTarget, { replace: true });
+            } else if (intent === 'courier' || role === 'RUNNER') {
               navigate('/runner', { replace: true });
             } else {
-              navigate(redirectTarget, { replace: true });
+              navigate('/', { replace: true });
             }
           }}
         />
