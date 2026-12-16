@@ -17,7 +17,28 @@ import {
   type PublicTrackingResponse,
 } from '@digiyac/shared';
 
-const SUPER_ADMIN_STREET_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+const MAPBOX_TOKEN = (import.meta.env.VITE_MAPBOX_TOKEN as string | undefined)?.trim() ?? '';
+
+const SUPER_ADMIN_STREET_STYLE: string | maplibregl.StyleSpecification = MAPBOX_TOKEN
+  ? {
+      version: 8,
+      sources: {
+        mapbox: {
+          type: 'raster',
+          tiles: [
+            `https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(MAPBOX_TOKEN)}`,
+          ],
+          tileSize: 512,
+          maxzoom: 22,
+          attribution: '© Mapbox © OpenStreetMap',
+        },
+      },
+      layers: [
+        { id: 'map-bg', type: 'background', paint: { 'background-color': '#eaf3f8' } },
+        { id: 'mapbox-tiles', type: 'raster', source: 'mapbox' },
+      ],
+    }
+  : 'https://tiles.openfreemap.org/styles/liberty';
 
 const ESRI_STREET_FALLBACK_STYLE: maplibregl.StyleSpecification = {
   version: 8,
