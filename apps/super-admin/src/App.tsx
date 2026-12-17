@@ -987,9 +987,18 @@ function AdminLayout() {
     <>
       <div>
         <div className="mb-6 flex items-center justify-between gap-2.5">
-          <div>
-            <div className="font-display text-base font-extrabold tracking-tight text-[var(--ink)]">DIGIYAC Admin</div>
-            <div className="text-[11px] text-[var(--ink-muted)]">Operations &amp; Ledger</div>
+          <div className="flex items-center gap-2.5">
+            <img
+              src="/images/digiyac-logo.png"
+              alt=""
+              width={28}
+              height={28}
+              className="h-7 w-7 shrink-0 object-contain"
+            />
+            <div>
+              <div className="font-display text-base font-extrabold tracking-tight text-[var(--ink)]">DIGIYAC Admin</div>
+              <div className="text-[11px] text-[var(--ink-muted)]">Operations &amp; Ledger</div>
+            </div>
           </div>
           <button
             type="button"
@@ -1070,9 +1079,18 @@ function AdminLayout() {
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--bg)] lg:flex-row">
       <header className="safe-top sticky top-0 z-20 flex items-center justify-between border-b border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur-sm lg:hidden">
-        <div>
-          <div className="font-display text-base font-extrabold tracking-tight text-[var(--ink)]">DIGIYAC Admin</div>
-          <div className="text-[11px] text-[var(--ink-muted)]">Operations &amp; Ledger</div>
+        <div className="flex items-center gap-2.5">
+          <img
+            src="/images/digiyac-logo.png"
+            alt=""
+            width={28}
+            height={28}
+            className="h-7 w-7 shrink-0 object-contain"
+          />
+          <div>
+            <div className="font-display text-base font-extrabold tracking-tight text-[var(--ink)]">DIGIYAC Admin</div>
+            <div className="text-[11px] text-[var(--ink-muted)]">Operations &amp; Ledger</div>
+          </div>
         </div>
         <button
           type="button"
