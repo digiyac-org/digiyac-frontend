@@ -17,7 +17,7 @@ export function BrandLogo({ subtitle }: BrandLogoProps) {
           DIGIYAC
           <span
             aria-hidden="true"
-            className="ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-[#a9e6ff]"
+            className="ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-[#7356ed]"
           />
         </span>
         {subtitle && (

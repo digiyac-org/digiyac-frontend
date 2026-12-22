@@ -119,7 +119,7 @@ function OperationsRadarPage() {
     });
 
     for (const lm of CAMPUS_LANDMARKS) {
-      new maplibregl.Marker({ color: '#0284c7' })
+      new maplibregl.Marker({ color: '#7356ed' })
         .setLngLat([lm.coords.lng, lm.coords.lat])
         .setPopup(new maplibregl.Popup({ offset: 16 }).setText(`${lm.name} (${lm.zone})`))
         .addTo(map);
@@ -275,7 +275,7 @@ function OrderInspectorPage() {
         <button
           type="submit"
           disabled={busy}
-          className="pressable min-h-10 rounded-full bg-[#a9e6ff] px-5 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+          className="pressable min-h-10 rounded-full bg-[#7356ed] px-5 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
         >
           {busy ? 'Searching...' : 'Inspect order'}
         </button>
@@ -320,7 +320,7 @@ function OrderInspectorPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleConfirmEscrow(order.id)}
-                className="pressable rounded-full bg-[#a9e6ff] px-4 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+                className="pressable rounded-full bg-[#7356ed] px-4 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
               >
                 Confirm escrow payment
               </button>
@@ -512,7 +512,7 @@ function CourierKycQueuePage() {
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
-                        <div className="flex flex-wrap items-center gap-3 font-semibold text-[#0369a1]">
+                        <div className="flex flex-wrap items-center gap-3 font-semibold text-[#4c35c8]">
                           <button
                             type="button"
                             onClick={() => setPreviewDoc({ title: `${app.fullName} · Student ID`, url: app.idDocumentUrl })}
@@ -544,7 +544,7 @@ function CourierKycQueuePage() {
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
-                        <span className="inline-flex rounded-full bg-[#e6f7ff] px-2.5 py-1 text-[11px] font-bold text-[#0b2230]">
+                        <span className="inline-flex rounded-full bg-[#eeeaff] px-2.5 py-1 text-[11px] font-bold text-[#0b2230]">
                           {app.kycStatus}
                         </span>
                       </td>
@@ -555,7 +555,7 @@ function CourierKycQueuePage() {
                               type="button"
                               disabled={busyUserId === app.userId}
                               onClick={() => void handleReview(app.userId, 'approve')}
-                              className="pressable rounded-full bg-[#a9e6ff] px-3.5 py-1.5 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-50"
+                              className="pressable rounded-full bg-[#7356ed] px-3.5 py-1.5 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df] disabled:opacity-50"
                             >
                               Approve
                             </button>
@@ -809,7 +809,7 @@ function CampusesPricingPage() {
                             void handleToggleSurge(campus);
                           }}
                           className={`pressable rounded-full px-3.5 py-1.5 text-[11px] font-bold disabled:opacity-50 ${
-                            surgeOn ? 'bg-[var(--warn)] text-white' : 'bg-[#a9e6ff] text-[#0b2230] hover:bg-[#8fdcff]'
+                            surgeOn ? 'bg-[var(--warn)] text-white' : 'bg-[#7356ed] text-[#0b2230] hover:bg-[#5d43df]'
                           }`}
                         >
                           {surgeOn ? 'Reset to 1.00x' : 'Enable 1.40x Surge'}
@@ -876,7 +876,7 @@ function CampusesPricingPage() {
               <button
                 type="submit"
                 disabled={busyId === 'add-landmark' || !newName.trim()}
-                className="pressable rounded-full bg-[#a9e6ff] px-4 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-50"
+                className="pressable rounded-full bg-[#7356ed] px-4 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df] disabled:opacity-50"
               >
                 Add landmark
               </button>
@@ -1021,12 +1021,12 @@ function AdminLayout() {
                 key={item.path}
                 to={item.path}
                 className={`pressable flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-bold ${
-                  active ? 'bg-[#a9e6ff] text-[#0b2230]' : 'text-slate-600 hover:bg-slate-100'
+                  active ? 'bg-[#7356ed] text-[#0b2230]' : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
                 <span>{item.label}</span>
                 {item.path === '/kyc' && pendingKycCount > 0 && (
-                  <span className="rounded-full bg-[#0b2230] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                  <span className="rounded-full bg-[#2b2046] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
                     {pendingKycCount}
                   </span>
                 )}
@@ -1070,7 +1070,7 @@ function AdminLayout() {
             {authError && <div className="text-[11px] text-[var(--danger)]">{authError}</div>}
             <button
               type="submit"
-              className="pressable w-full rounded-full bg-[#a9e6ff] py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+              className="pressable w-full rounded-full bg-[#7356ed] py-2 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
             >
               Sign in
             </button>

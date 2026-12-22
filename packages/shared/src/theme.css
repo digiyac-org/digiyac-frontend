@@ -6,13 +6,16 @@ html[data-theme="dark"] {
   --border: #2b394b;
   --ink: #e7edf5;
   --ink-muted: #a7b3c3;
-  --cta-bg: #a9e6ff;
-  --cta-hover: #8fdcff;
-  --accent: #a9e6ff;
-  --accent-tint: #183143;
-  --brand: #a9e6ff;
-  --brand-hover: #8fdcff;
-  --brand-tint: #183143;
+  --cta-bg: #7356ed;
+  --cta-hover: #5d43df;
+  --cta-ink: #fff;
+  --accent: #a996ff;
+  --accent-hover: #8d79f4;
+  --accent-tint: #30284a;
+  --brand: #7356ed;
+  --brand-hover: #5d43df;
+  --brand-tint: #30284a;
+  --brand-ink: #c4b8ff;
   --ok: #74d5a5;
   --ok-tint: #17352b;
   --warn: #f0bf72;
@@ -79,6 +82,17 @@ html[data-theme="dark"] [class~="hover:bg-white"]:hover {
 
 html[data-theme="dark"] [class~="hover:text-[#0b2230]"]:hover {
   color: var(--ink);
+}
+
+html[data-theme="dark"] [class~="text-[#4c35c8]"] {
+  color: var(--brand-ink);
+}
+
+[class~="bg-[#7356ed]"][class~="text-[#0b2230]"],
+[class~="hover:bg-[#7356ed]"][class~="text-[#0b2230]"]:hover,
+html[data-theme="dark"] [class~="bg-[#7356ed]"][class~="text-[#0b2230]"],
+html[data-theme="dark"] [class~="hover:bg-[#7356ed]"][class~="text-[#0b2230]"]:hover {
+  color: #fff;
 }
 
 .theme-toggle {

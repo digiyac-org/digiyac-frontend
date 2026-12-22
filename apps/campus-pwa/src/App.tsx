@@ -132,7 +132,7 @@ function AppShell() {
                 <button
                   type="button"
                   onClick={clearStoredSession}
-                  className="pressable inline-flex min-h-10 items-center rounded-full bg-[#a9e6ff] px-4 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+                  className="pressable inline-flex min-h-10 items-center rounded-full bg-[#7356ed] px-4 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
                 >
                   Log out
                 </button>
@@ -149,7 +149,7 @@ function AppShell() {
                 <Link
                   to="/signup"
                   state={{ from: location.pathname }}
-                  className="pressable inline-flex min-h-10 items-center rounded-full bg-[#a9e6ff] px-5 py-2 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+                  className="pressable inline-flex min-h-10 items-center rounded-full bg-[#7356ed] px-5 py-2 text-sm font-bold text-[#0b2230] hover:bg-[#5d43df]"
                 >
                   Sign up
                 </Link>

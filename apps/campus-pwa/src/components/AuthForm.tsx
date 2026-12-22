@@ -15,7 +15,7 @@ interface AuthFormProps {
 }
 
 const INPUT_CLASS =
-  'h-12 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm font-medium text-[#0b2230] placeholder:text-slate-500 outline-none transition-[border-color,background-color] duration-150 focus:border-[#0284c7]';
+  'h-12 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm font-medium text-[#0b2230] placeholder:text-slate-500 outline-none transition-[border-color,background-color] duration-150 focus:border-[#7356ed]';
 
 export function AuthForm({
   mode,
@@ -137,7 +137,7 @@ export function AuthForm({
             <button
               type="button"
               onClick={() => switchMode('login')}
-              className="text-xs font-semibold text-[#0369a1] underline decoration-[#0369a1]/40 underline-offset-4 hover:decoration-[#0369a1]"
+              className="text-xs font-semibold text-[#4c35c8] underline decoration-[#4c35c8]/40 underline-offset-4 hover:decoration-[#4c35c8]"
             >
               Back to Log in or Sign up
             </button>
@@ -156,7 +156,7 @@ export function AuthForm({
               onClick={() => onSignupIntentChange('student')}
               className={`pressable rounded-xl border p-3 text-left ${
                 signupIntent === 'student'
-                  ? 'border-[#0284c7] bg-[#f4faff] text-[#0b2230]'
+                  ? 'border-[#7356ed] bg-[#f4f1ff] text-[#0b2230]'
                   : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
               }`}
             >
@@ -169,7 +169,7 @@ export function AuthForm({
               onClick={() => onSignupIntentChange('courier')}
               className={`pressable rounded-xl border p-3 text-left ${
                 signupIntent === 'courier'
-                  ? 'border-[#0284c7] bg-[#f4faff] text-[#0b2230]'
+                  ? 'border-[#7356ed] bg-[#f4f1ff] text-[#0b2230]'
                   : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
               }`}
             >
@@ -341,7 +341,7 @@ export function AuthForm({
         <button
           type="submit"
           disabled={busy}
-          className={`pressable mt-1 min-h-12 w-full rounded-full bg-[#a9e6ff] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-60 ${
+          className={`pressable mt-1 min-h-12 w-full rounded-full bg-[#7356ed] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#5d43df] disabled:opacity-60 ${
             isSplitAppearance ? 'auth-form__submit' : ''
           }`}
         >
