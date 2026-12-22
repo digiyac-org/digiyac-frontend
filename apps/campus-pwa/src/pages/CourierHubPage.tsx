@@ -356,36 +356,67 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
   // State 1: Regular student who has NOT applied to be a courier yet (or editing a rejected application)
   if (kycMissing || resubmitting) {
     return (
-      <div className="mx-auto max-w-lg space-y-6">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h1 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-[#0b2230] sm:text-3xl">
-              {resubmitting ? 'Update & resubmit courier KYC' : 'Apply as a TTU courier'}
-            </h1>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              {resubmitting
-                ? 'Fix your TTU student ID, selfie link, or payout details and resubmit for immediate admin review.'
-                : 'Your account is currently set up for sending packages. Submit your student ID and payout details once to unlock the courier workspace and keep 80% per delivery.'}
-            </p>
-          </div>
+      <div className="courier-application">
+        <aside className="courier-application__intro">
+          <div className="courier-application__intro-top">
+            <span className="courier-application__eyebrow">
+              <span aria-hidden="true" />
+              TTU COURIER ONBOARDING
+            </span>
           {resubmitting && (
             <button
               type="button"
               onClick={() => setResubmitting(false)}
-              className="pressable shrink-0 rounded-full border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                className="courier-application__cancel"
             >
               Cancel
             </button>
           )}
-        </div>
-
-        {error && (
-          <div role="alert" className="rounded-xl bg-[var(--danger-tint)] px-3.5 py-2.5 text-xs font-medium text-[var(--danger)]">
-            {error}
           </div>
-        )}
+          <h1 className="font-display courier-application__title">
+            {resubmitting ? 'Update your courier application' : 'Apply as a TTU courier'}
+          </h1>
+          <p className="courier-application__intro-copy">
+            {resubmitting
+              ? 'Update your student ID, payout details, or photos and resubmit for review.'
+              : 'Help your campus community get where it needs to go. Submit your details once to unlock the courier workspace and keep 80% per delivery.'}
+          </p>
+          <div className="courier-application__benefits">
+            <div>
+              <span aria-hidden="true">01</span>
+              <p>
+                <strong>One-time verification</strong>
+                <small>We’ll review your student ID and selfie.</small>
+              </p>
+            </div>
+            <div>
+              <span aria-hidden="true">02</span>
+              <p>
+                <strong>Keep 80% per delivery</strong>
+                <small>Earn while helping students around TTU.</small>
+              </p>
+            </div>
+          </div>
+          <div className="courier-application__art">
+            <img src="/images/hero.jpg" alt="" />
+            <span>Campus deliveries, made simple.</span>
+          </div>
+        </aside>
 
-        <form onSubmit={handleSubmitKyc} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+        <section className="courier-application__form-panel" aria-label="Courier application form">
+          <div className="courier-application__form-heading">
+            <span>APPLICATION FORM</span>
+            <h2>Your courier details</h2>
+            <p>Have your student ID, payout details, and two photos ready.</p>
+          </div>
+
+          {error && (
+            <div role="alert" className="rounded-xl bg-[var(--danger-tint)] px-3.5 py-2.5 text-xs font-medium text-[var(--danger)]">
+              {error}
+            </div>
+          )}
+
+        <form onSubmit={handleSubmitKyc} className="courier-application__form">
           <div>
             <div className="mb-1.5 text-xs font-semibold text-[#0b2230]">How will you deliver on campus?</div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -394,10 +425,10 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                   key={mode}
                   type="button"
                   onClick={() => setTransportMode(mode)}
-                  className={`pressable min-h-10 rounded-xl border py-2 text-xs font-bold ${
+                  className={`courier-application__transport pressable min-h-10 rounded-xl border py-2 text-xs font-bold ${
                     transportMode === mode
-                      ? 'border-[#0284c7] bg-[#a9e6ff] text-[#0b2230]'
-                      : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                      ? 'courier-application__transport--selected border-[#7356ed] bg-[#eeeaff] text-[#4c35c8]'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-[#c5bafa]'
                   }`}
                 >
                   {mode}
@@ -466,7 +497,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
               className="sr-only"
             />
             {idDocumentUrl ? (
-              <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+              <div className="courier-application__upload-preview flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
                 <img
                   src={idDocumentUrl}
                   alt="Student ID preview"
@@ -496,10 +527,10 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
             ) : (
               <label
                 htmlFor="kyc-id-file"
-                className="pressable flex min-h-14 cursor-pointer items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-3 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284c7] hover:bg-white"
+                className="courier-application__upload pressable flex min-h-14 cursor-pointer items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-3 text-xs font-semibold text-slate-600 transition-colors hover:bg-white"
               >
                 <span>Choose Student ID photo from device</span>
-                <span className="rounded-full bg-[#a9e6ff] px-3 py-1 text-[11px] font-bold text-[#0b2230]">
+                <span className="courier-application__upload-action rounded-full bg-[#a9e6ff] px-3 py-1 text-[11px] font-bold text-[#0b2230]">
                   Upload
                 </span>
               </label>
@@ -522,7 +553,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
               className="sr-only"
             />
             {liveSelfieUrl ? (
-              <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+              <div className="courier-application__upload-preview flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
                 <img
                   src={liveSelfieUrl}
                   alt="Live selfie preview"
@@ -552,10 +583,10 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
             ) : (
               <label
                 htmlFor="kyc-selfie-file"
-                className="pressable flex min-h-14 cursor-pointer items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-3 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284c7] hover:bg-white"
+                className="courier-application__upload pressable flex min-h-14 cursor-pointer items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-3 text-xs font-semibold text-slate-600 transition-colors hover:bg-white"
               >
                 <span>Take or choose a live selfie</span>
-                <span className="rounded-full bg-[#a9e6ff] px-3 py-1 text-[11px] font-bold text-[#0b2230]">
+                <span className="courier-application__upload-action rounded-full bg-[#a9e6ff] px-3 py-1 text-[11px] font-bold text-[#0b2230]">
                   Upload
                 </span>
               </label>
@@ -580,11 +611,12 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
           <button
             type="submit"
             disabled={kycSubmitting}
-            className="pressable min-h-12 w-full rounded-full bg-[#a9e6ff] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-60"
+            className="pressable courier-application__submit"
           >
             {kycSubmitting ? 'Submitting application...' : 'Submit courier application'}
           </button>
         </form>
+        </section>
       </div>
     );
   }

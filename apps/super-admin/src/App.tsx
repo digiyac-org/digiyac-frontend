@@ -20,6 +20,7 @@ import {
   type RunnerKycStatus,
   type UniversityResponse,
 } from '@digiyac/shared';
+import { ThemeToggle } from './components/ThemeToggle';
 
 const MAPBOX_TOKEN = (import.meta.env.VITE_MAPBOX_TOKEN as string | undefined)?.trim() ?? '';
 
@@ -1000,13 +1001,16 @@ function AdminLayout() {
               <div className="text-[11px] text-[var(--ink-muted)]">Operations &amp; Ledger</div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(false)}
-            className="pressable rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--ink-muted)] lg:hidden"
-          >
-            Close
-          </button>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              className="pressable rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--ink-muted)] lg:hidden"
+            >
+              Close
+            </button>
+          </div>
         </div>
 
         <nav className="space-y-1">
@@ -1092,14 +1096,17 @@ function AdminLayout() {
             <div className="text-[11px] text-[var(--ink-muted)]">Operations &amp; Ledger</div>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(true)}
-          aria-expanded={mobileMenuOpen}
-          className="pressable hover-surface inline-flex min-h-10 items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)]"
-        >
-          Menu
-        </button>
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-expanded={mobileMenuOpen}
+            className="pressable hover-surface inline-flex min-h-10 items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)]"
+          >
+            Menu
+          </button>
+        </div>
       </header>
 
       {mobileMenuOpen && (

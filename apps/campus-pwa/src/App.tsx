@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react
 import { api, clearStoredSession, saveStoredSession } from '@digiyac/shared';
 import { AuthSheet } from './components/AuthSheet';
 import { BrandLogo } from './components/BrandLogo';
+import { ThemeToggle } from './components/ThemeToggle';
 import { useSession } from './hooks/useSession';
 import { ActivityPage } from './pages/ActivityPage';
 import { AuthPage } from './pages/AuthPage';
@@ -122,6 +123,7 @@ function AppShell() {
           </div>
 
           <div className="flex items-center gap-3">
+            <ThemeToggle />
             {session ? (
               <>
                 <span className="hidden text-xs font-semibold text-slate-500 sm:inline">
