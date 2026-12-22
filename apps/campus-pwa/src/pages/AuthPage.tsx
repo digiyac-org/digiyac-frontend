@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { getStoredSession } from '@digiyac/shared';
 import { AuthForm, type AuthMode, type SignupIntent } from '../components/AuthForm';
 import { BrandLogo } from '../components/BrandLogo';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { useSession } from '../hooks/useSession';
 
 interface AuthPageProps {
@@ -43,6 +44,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
 
   function handleModeChange(next: AuthMode) {
     if (next === 'login') {
+      setMode('login');
       navigate('/login', { replace: true, state: location.state });
       return;
     }
@@ -64,38 +66,76 @@ export function AuthPage({ initialMode }: AuthPageProps) {
   }
 
   return (
-    <div className="safe-x flex min-h-dvh flex-col bg-white text-[#0b2230]">
-      <header className="safe-top mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-5 sm:px-8">
-        <Link to="/" aria-label="DIGIYAC home">
-          <BrandLogo />
-        </Link>
-        <Link to="/" className="text-sm font-medium text-slate-600 hover:text-[#0b2230]">
-          Back to home
-        </Link>
-      </header>
+    <div className="auth-page safe-x safe-top safe-bottom">
+      <main className="auth-card">
+        <section className="auth-card__form" aria-label="Account access">
+          <div className="auth-card__topbar">
+            <Link to="/" aria-label="DIGIYAC home">
+              <BrandLogo />
+            </Link>
+            <div className="auth-card__topbar-actions">
+              <ThemeToggle />
+              <Link to="/" className="auth-card__home-link">
+                Back to home
+              </Link>
+            </div>
+          </div>
 
-      <main className="mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center px-5 py-10 sm:px-6 sm:py-16">
-        <AuthForm
-          mode={mode}
-          signupIntent={signupIntent}
-          onSignupIntentChange={handleIntentChange}
-          onModeChange={handleModeChange}
-          onSuccess={(intent) => {
-            const role = getStoredSession()?.user.role;
-            if (explicitTarget) {
-              navigate(explicitTarget, { replace: true });
-            } else if (intent === 'courier' || role === 'RUNNER') {
-              navigate('/runner', { replace: true });
-            } else {
-              navigate('/', { replace: true });
-            }
-          }}
-        />
+          <div className="auth-card__form-content">
+            <AuthForm
+              mode={mode}
+              signupIntent={signupIntent}
+              onSignupIntentChange={handleIntentChange}
+              onModeChange={handleModeChange}
+              appearance="split"
+              onSuccess={(intent) => {
+                const role = getStoredSession()?.user.role;
+                if (explicitTarget) {
+                  navigate(explicitTarget, { replace: true });
+                } else if (intent === 'courier' || role === 'RUNNER') {
+                  navigate('/runner', { replace: true });
+                } else {
+                  navigate('/', { replace: true });
+                }
+              }}
+            />
+          </div>
+
+          <p className="auth-card__footnote">TTU, Takoradi · Campus package delivery · GHS</p>
+        </section>
+
+        <aside className="auth-card__art" aria-label="Campus delivery made easy">
+          <div className="auth-card__art-copy">
+            <span className="auth-card__eyebrow">YOUR CAMPUS, CONNECTED</span>
+            <h2>Good things get there, together.</h2>
+            <p>
+              From notes to the little things you need, get it across campus with a trusted student
+              courier.
+            </p>
+          </div>
+          <div className="auth-card__image-wrap">
+            <img
+              src="/images/hero.jpg"
+              alt="A campus courier delivering a package, shown beside a campus map"
+              className="auth-card__image"
+            />
+            <div className="auth-card__trust-note">
+              <span className="auth-card__trust-icon" aria-hidden="true">
+                ✓
+              </span>
+              <span>
+                <strong>Made for campus</strong>
+                <small>Simple, safe, and close by</small>
+              </span>
+            </div>
+          </div>
+          <div className="auth-card__dots" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </div>
+        </aside>
       </main>
-
-      <footer className="safe-bottom mx-auto w-full max-w-6xl px-5 py-6 text-center text-xs text-slate-500 sm:px-8">
-        TTU, Takoradi · Campus package delivery · GHS
-      </footer>
     </div>
   );
 }

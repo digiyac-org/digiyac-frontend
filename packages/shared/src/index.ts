@@ -1,3 +1,5 @@
+export { applyTheme, getStoredTheme, initializeTheme, updateTheme, type ThemeMode } from './theme';
+
 export type UserRole = 'STUDENT' | 'RUNNER' | 'ADMIN' | 'SUPER_ADMIN';
 
 export type AccountTier = 'LIGHT' | 'STANDARD';
