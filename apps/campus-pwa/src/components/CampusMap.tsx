@@ -50,7 +50,7 @@ function MapLayerToggle({
         onClick={() => onChange('street')}
         aria-pressed={mapMode === 'street'}
         className={`rounded-md px-2.5 py-1 text-xs font-bold transition-colors ${
-          mapMode === 'street' ? 'bg-[#a9e6ff] text-[#0b2230]' : 'text-slate-600 hover:text-[#0b2230]'
+          mapMode === 'street' ? 'bg-[#7356ed] text-[#0b2230]' : 'text-slate-600 hover:text-[#0b2230]'
         }`}
       >
         Map
@@ -60,7 +60,7 @@ function MapLayerToggle({
         onClick={() => onChange('satellite')}
         aria-pressed={mapMode === 'satellite'}
         className={`rounded-md px-2.5 py-1 text-xs font-bold transition-colors ${
-          mapMode === 'satellite' ? 'bg-[#a9e6ff] text-[#0b2230]' : 'text-slate-600 hover:text-[#0b2230]'
+          mapMode === 'satellite' ? 'bg-[#7356ed] text-[#0b2230]' : 'text-slate-600 hover:text-[#0b2230]'
         }`}
       >
         Satellite
@@ -137,7 +137,7 @@ function GoogleCampusMap({
         routeLineRef.current = new gmaps.Polyline({
           path: [],
           map,
-          strokeColor: '#0284c7',
+          strokeColor: '#7356ed',
           strokeOpacity: 1,
           strokeWeight: 4.5,
           zIndex: 2,
@@ -193,7 +193,7 @@ function GoogleCampusMap({
           scale: 6,
           fillColor: '#ffffff',
           fillOpacity: 1,
-          strokeColor: '#0284c7',
+          strokeColor: '#7356ed',
           strokeWeight: 2.5,
         },
         zIndex: 3,
@@ -219,13 +219,13 @@ function GoogleCampusMap({
         position: { lat: pickupPin.lat, lng: pickupPin.lng },
         map,
         title: pickupLabel ? `Pickup: ${pickupLabel}` : 'Pickup (A)',
-        label: { text: 'A', color: '#0b2230', fontWeight: '800', fontSize: '12px' },
+        label: { text: 'A', color: '#ffffff', fontWeight: '800', fontSize: '12px' },
         icon: {
           path: gmaps.SymbolPath.CIRCLE,
           scale: 13,
-          fillColor: '#a9e6ff',
+          fillColor: '#7356ed',
           fillOpacity: 1,
-          strokeColor: '#0b2230',
+          strokeColor: '#4c35c8',
           strokeWeight: 2.2,
         },
         zIndex: 10,
@@ -242,7 +242,7 @@ function GoogleCampusMap({
         icon: {
           path: gmaps.SymbolPath.CIRCLE,
           scale: 13,
-          fillColor: '#0b2230',
+          fillColor: '#2b2046',
           fillOpacity: 1,
           strokeColor: '#ffffff',
           strokeWeight: 2.2,
@@ -342,7 +342,7 @@ function buildMapboxStyle(styleId: 'streets-v12' | 'satellite-streets-v12'): map
       {
         id: 'map-bg',
         type: 'background',
-        paint: { 'background-color': styleId === 'satellite-streets-v12' ? '#0b2230' : '#eaf3f8' },
+        paint: { 'background-color': styleId === 'satellite-streets-v12' ? '#2b2046' : '#f8f7fc' },
       },
       {
         id: 'mapbox-tiles',
@@ -390,7 +390,7 @@ const ESRI_SATELLITE_STYLE: maplibregl.StyleSpecification = {
     },
   },
   layers: [
-    { id: 'map-bg', type: 'background', paint: { 'background-color': '#0b2230' } },
+    { id: 'map-bg', type: 'background', paint: { 'background-color': '#2b2046' } },
     { id: 'base-satellite', type: 'raster', source: 'esri-imagery' },
     { id: 'base-satellite-labels', type: 'raster', source: 'esri-labels' },
   ],
@@ -493,7 +493,7 @@ function ensureOverlayLayers(
       paint: {
         'circle-radius': 5.5,
         'circle-color': '#ffffff',
-        'circle-stroke-color': '#0284c7',
+        'circle-stroke-color': '#7356ed',
         'circle-stroke-width': 2.2,
       },
     });
@@ -524,7 +524,7 @@ function ensureOverlayLayers(
       type: 'line',
       source: 'route-line',
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': '#0284c7', 'line-width': 4.2 },
+      paint: { 'line-color': '#7356ed', 'line-width': 4.2 },
     });
   }
 }
@@ -572,7 +572,7 @@ function createPinElement(
   el.style.alignItems = 'center';
   el.style.justifyContent = 'center';
   el.style.border = `2px solid ${borderColor}`;
-  el.style.boxShadow = '0 2px 8px rgba(11, 34, 48, 0.32)';
+  el.style.boxShadow = '0 2px 8px rgba(43, 32, 70, 0.32)';
   el.textContent = letter;
 
   if (label) {
@@ -591,7 +591,7 @@ function createPinElement(
     labelSpan.style.padding = '3px 9px';
     labelSpan.style.borderRadius = '8px';
     labelSpan.style.border = '1px solid rgba(226, 232, 240, 0.95)';
-    labelSpan.style.boxShadow = '0 2px 6px rgba(11, 34, 48, 0.14)';
+    labelSpan.style.boxShadow = '0 2px 6px rgba(43, 32, 70, 0.14)';
     el.appendChild(labelSpan);
   }
 
@@ -723,7 +723,7 @@ function MapLibreCampusMap({
     pickupMarkerRef.current?.remove();
     if (pickupPin) {
       pickupMarkerRef.current = new maplibregl.Marker({
-        element: createPinElement('A', '#a9e6ff', '#0b2230', '#0b2230', pickupLabel),
+        element: createPinElement('A', '#7356ed', '#ffffff', '#4c35c8', pickupLabel),
       })
         .setLngLat([pickupPin.lng, pickupPin.lat])
         .addTo(map);
@@ -732,7 +732,7 @@ function MapLibreCampusMap({
     dropoffMarkerRef.current?.remove();
     if (dropoffPin) {
       dropoffMarkerRef.current = new maplibregl.Marker({
-        element: createPinElement('B', '#0b2230', '#ffffff', '#ffffff', dropoffLabel),
+        element: createPinElement('B', '#2b2046', '#ffffff', '#7356ed', dropoffLabel),
       })
         .setLngLat([dropoffPin.lng, dropoffPin.lat])
         .addTo(map);

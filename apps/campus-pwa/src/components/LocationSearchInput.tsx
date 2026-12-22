@@ -225,7 +225,7 @@ export function LocationSearchInput({
   const containerClasses =
     variant === 'well'
       ? `relative flex h-12 items-center gap-3 px-3 ${rightPaddingClass}`
-      : `relative flex h-12 items-center gap-3 rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 ${rightPaddingClass} text-[#0b2230] focus-within:border-[#0284c7] focus-within:bg-white`;
+      : `relative flex h-12 items-center gap-3 rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 ${rightPaddingClass} text-[#0b2230] focus-within:border-[#7356ed] focus-within:bg-white`;
 
   return (
     <div ref={wrapperRef} className="relative">
@@ -235,7 +235,7 @@ export function LocationSearchInput({
           className={
             markerShape === 'circle'
               ? 'relative z-20 h-2.5 w-2.5 shrink-0 rounded-full border-[2.5px] border-[#0b2230] bg-white'
-              : 'relative z-20 h-2.5 w-2.5 shrink-0 border-[2.5px] border-[#0284c7] bg-white'
+              : 'relative z-20 h-2.5 w-2.5 shrink-0 border-[2.5px] border-[#7356ed] bg-white'
           }
         />
 
@@ -307,7 +307,7 @@ export function LocationSearchInput({
             disabled={locating}
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleUseLiveLocation}
-            className="pressable flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-bold text-[#0369a1] hover:bg-[#f4faff] disabled:opacity-60"
+            className="pressable flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-bold text-[#4c35c8] hover:bg-[#f4f1ff] disabled:opacity-60"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">
               <circle cx="12" cy="12" r="3.5" fill="currentColor" />
@@ -347,7 +347,7 @@ export function LocationSearchInput({
                     <div className="truncate text-xs font-bold text-[#0b2230]">{item.name}</div>
                     <div className="truncate text-[11px] text-slate-600">{item.subtitle}</div>
                   </div>
-                  <span className="shrink-0 rounded-full bg-[#e6f7ff] px-2 py-0.5 text-[10px] font-bold text-[#0b2230]">
+                  <span className="shrink-0 rounded-full bg-[#eeeaff] px-2 py-0.5 text-[10px] font-bold text-[#0b2230]">
                     TTU
                   </span>
                 </button>

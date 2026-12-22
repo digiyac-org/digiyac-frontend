@@ -313,9 +313,9 @@ export function StudentDashboardPage() {
 
         <div className="flex items-center gap-2.5">
           {wallet && (
-            <div className="inline-flex h-10 items-center gap-2.5 rounded-full bg-[#0b2230] px-4 text-xs text-white">
-              <span className="h-2 w-2 rounded-full bg-[#a9e6ff]" aria-hidden="true" />
-              <span className="font-medium text-sky-100">Wallet</span>
+            <div className="inline-flex h-10 items-center gap-2.5 rounded-full bg-[#2b2046] px-4 text-xs text-white">
+              <span className="h-2 w-2 rounded-full bg-[#7356ed]" aria-hidden="true" />
+              <span className="font-medium text-violet-100">Wallet</span>
               <span className="font-extrabold text-white tabular-nums">
                 {formatMinorCurrency(wallet.availableBalanceMinor, wallet.currency)}
               </span>
@@ -361,7 +361,7 @@ export function StudentDashboardPage() {
       {primaryActive && (
         <section
           aria-label="Active delivery tracker"
-          className="rounded-2xl bg-[#0b2230] p-5 text-white sm:p-6"
+          className="rounded-2xl bg-[#2b2046] p-5 text-white sm:p-6"
         >
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0 space-y-1.5">
@@ -373,7 +373,7 @@ export function StudentDashboardPage() {
                 {activeOrders.length > 1 && (
                   <Link
                     to="/orders"
-                    className="text-xs font-semibold text-[#a9e6ff] underline underline-offset-4"
+                    className="text-xs font-semibold text-[#7356ed] underline underline-offset-4"
                   >
                     +{activeOrders.length - 1} more active
                   </Link>
@@ -382,7 +382,7 @@ export function StudentDashboardPage() {
               <div className="truncate text-sm font-semibold text-white">
                 {primaryActive.pickupLabel} to {primaryActive.dropoffLabel}
               </div>
-              <div className="text-xs text-sky-100 tabular-nums">
+              <div className="text-xs text-violet-100 tabular-nums">
                 Recipient: {primaryActive.receiverName} ·{' '}
                 {formatMinorCurrency(primaryActive.deliveryFeeMinor, primaryActive.currency)}
               </div>
@@ -391,7 +391,7 @@ export function StudentDashboardPage() {
             <div className="flex flex-wrap items-center gap-2">
               <Link
                 to={`/d/${primaryActive.trackingCode}`}
-                className="pressable inline-flex min-h-10 items-center rounded-full bg-[#a9e6ff] px-5 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+                className="pressable inline-flex min-h-10 items-center rounded-full bg-[#7356ed] px-5 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
               >
                 Track live
               </Link>
@@ -421,10 +421,10 @@ export function StudentDashboardPage() {
               const reached = idx <= activeIdx;
               return (
                 <div key={stage.label} className="space-y-1.5">
-                  <div className={`h-1.5 rounded-full ${reached ? 'bg-[#a9e6ff]' : 'bg-white/15'}`} />
+                  <div className={`h-1.5 rounded-full ${reached ? 'bg-[#7356ed]' : 'bg-white/15'}`} />
                   <div
                     className={`truncate text-[11px] font-semibold ${
-                      reached ? 'text-white' : 'text-sky-100/75'
+                      reached ? 'text-white' : 'text-violet-100/75'
                     }`}
                   >
                     {stage.label}
@@ -470,7 +470,7 @@ export function StudentDashboardPage() {
             </div>
 
             {/* Unified Route Well with Live Search, GPS & Floating Swap */}
-            <div className="relative rounded-xl bg-[#f4f8fb] p-1">
+            <div className="relative rounded-xl bg-[#f8f7fc] p-1">
               <LocationSearchInput
                 label={dispatchMode === 'send' ? 'Pickup location' : 'Friend pickup location'}
                 eyebrow={dispatchMode === 'send' ? 'From' : 'Friend pickup'}
@@ -497,7 +497,7 @@ export function StudentDashboardPage() {
                 type="button"
                 onClick={handleSwapPins}
                 aria-label="Swap pickup and drop-off"
-                className="pressable absolute top-1/2 right-2.5 z-20 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-[#0b2230] hover:border-[#0284c7]"
+                className="pressable absolute top-1/2 right-2.5 z-20 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-[#0b2230] hover:border-[#7356ed]"
               >
                 <svg
                   width="14"
@@ -532,7 +532,7 @@ export function StudentDashboardPage() {
                     if (dispatchMode === 'send') setPickup(loc);
                     else setDropoff(loc);
                   }}
-                  className="pressable inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 font-semibold text-[#0b2230] hover:bg-[#e6f7ff]"
+                  className="pressable inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 font-semibold text-[#0b2230] hover:bg-[#eeeaff]"
                 >
                   <span>Hostel</span>
                   <span className="max-w-[96px] truncate text-slate-600">{savedHostel.name}</span>
@@ -545,7 +545,7 @@ export function StudentDashboardPage() {
                     if (dispatchMode === 'send') setDropoff(loc);
                     else setPickup(loc);
                   }}
-                  className="pressable inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 font-semibold text-[#0b2230] hover:bg-[#e6f7ff]"
+                  className="pressable inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 font-semibold text-[#0b2230] hover:bg-[#eeeaff]"
                 >
                   <span>Faculty</span>
                   <span className="max-w-[96px] truncate text-slate-600">{savedFaculty.name}</span>
@@ -554,7 +554,7 @@ export function StudentDashboardPage() {
               <button
                 type="button"
                 onClick={handleSaveCurrentPlaces}
-                className="shrink-0 font-semibold text-[#0369a1] hover:underline"
+                className="shrink-0 font-semibold text-[#4c35c8] hover:underline"
               >
                 {savedFeedback ? 'Saved' : 'Save'}
               </button>
@@ -580,7 +580,7 @@ export function StudentDashboardPage() {
                   aria-pressed={paymentMode === 'ESCROW'}
                   className={`pressable py-0.5 ${
                     paymentMode === 'ESCROW'
-                      ? 'font-bold text-[#0b2230] underline decoration-[#0284c7] decoration-2 underline-offset-6'
+                      ? 'font-bold text-[#0b2230] underline decoration-[#7356ed] decoration-2 underline-offset-6'
                       : 'font-medium text-slate-600 hover:text-[#0b2230]'
                   }`}
                 >
@@ -592,7 +592,7 @@ export function StudentDashboardPage() {
                   aria-pressed={paymentMode === 'PAY_ON_DELIVERY'}
                   className={`pressable py-0.5 ${
                     paymentMode === 'PAY_ON_DELIVERY'
-                      ? 'font-bold text-[#0b2230] underline decoration-[#0284c7] decoration-2 underline-offset-6'
+                      ? 'font-bold text-[#0b2230] underline decoration-[#7356ed] decoration-2 underline-offset-6'
                       : 'font-medium text-slate-600 hover:text-[#0b2230]'
                   }`}
                 >
@@ -612,7 +612,7 @@ export function StudentDashboardPage() {
                 dropoffCoords: dropoff.coords,
                 paymentMode,
               }}
-              className="pressable inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#a9e6ff] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+              className="pressable inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#7356ed] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#5d43df]"
             >
               <span>{dispatchMode === 'send' ? 'Continue to dispatch' : 'Request courier pickup'}</span>
               <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -641,7 +641,7 @@ export function StudentDashboardPage() {
                     paymentMode: errand.paymentMode,
                     presetDescription: errand.presetDescription,
                   }}
-                  className="pressable shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-[#0b2230] hover:bg-[#e6f7ff]"
+                  className="pressable shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-[#0b2230] hover:bg-[#eeeaff]"
                 >
                   {errand.label}
                 </Link>
@@ -683,12 +683,12 @@ export function StudentDashboardPage() {
                   paymentMode: recipient.paymentMode,
                   receiverName: recipient.name,
                 }}
-                className="pressable flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 hover:border-[#0284c7] hover:bg-[#f4faff]"
+                className="pressable flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 hover:border-[#7356ed] hover:bg-[#f4f1ff]"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <span
                     aria-hidden="true"
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e6f7ff] text-xs font-extrabold text-[#0b2230]"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#eeeaff] text-xs font-extrabold text-[#0b2230]"
                   >
                     {recipient.name.slice(0, 1).toUpperCase()}
                   </span>
@@ -697,7 +697,7 @@ export function StudentDashboardPage() {
                     <div className="truncate text-xs text-slate-600">{recipient.dropoffLabel}</div>
                   </div>
                 </div>
-                <span className="shrink-0 text-xs font-bold text-[#0369a1]">Send</span>
+                <span className="shrink-0 text-xs font-bold text-[#4c35c8]">Send</span>
               </Link>
             ))}
           </div>
@@ -740,7 +740,7 @@ export function StudentDashboardPage() {
 
           <form
             onSubmit={handleSearchSubmit}
-            className="flex h-10 items-center rounded-full border border-slate-200 bg-white pr-1.5 pl-4 focus-within:border-[#0284c7]"
+            className="flex h-10 items-center rounded-full border border-slate-200 bg-white pr-1.5 pl-4 focus-within:border-[#7356ed]"
           >
             <input
               value={searchQuery}
@@ -752,7 +752,7 @@ export function StudentDashboardPage() {
             {searchQuery.trim().toUpperCase().startsWith('DGY-') && (
               <button
                 type="submit"
-                className="pressable rounded-full bg-[#a9e6ff] px-3 py-1 text-xs font-bold text-[#0b2230]"
+                className="pressable rounded-full bg-[#7356ed] px-3 py-1 text-xs font-bold text-[#0b2230]"
               >
                 Track
               </button>
@@ -778,10 +778,10 @@ export function StudentDashboardPage() {
                   paymentMode: item.paymentMode,
                   presetDescription: item.presetDescription,
                 }}
-                className="pressable group flex flex-col justify-between gap-4 rounded-2xl bg-[#f6fafc] p-5 hover:bg-[#edf7fd]"
+                className="pressable group flex flex-col justify-between gap-4 rounded-2xl bg-[#f8f7fc] p-5 hover:bg-[#eeeaff]"
               >
                 <div className="space-y-1.5">
-                  <div className="text-xs font-bold text-[#0369a1] tabular-nums">0{idx + 1}</div>
+                  <div className="text-xs font-bold text-[#4c35c8] tabular-nums">0{idx + 1}</div>
                   <div className="font-display text-base font-bold text-[#0b2230]">{item.title}</div>
                   <p className="text-xs leading-relaxed text-slate-600">{item.subtitle}</p>
                 </div>
@@ -792,7 +792,7 @@ export function StudentDashboardPage() {
             ))}
           </div>
         ) : filteredOrders.length === 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#f6fafc] p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#f8f7fc] p-6">
             <div>
               <div className="text-sm font-bold text-[#0b2230]">No matching deliveries</div>
               <p className="mt-1 text-xs text-slate-600">Try another filter or clear your search query.</p>
@@ -830,7 +830,7 @@ export function StudentDashboardPage() {
                     </span>
                     <span className="text-slate-500">to</span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span aria-hidden="true" className="h-2 w-2 border-2 border-[#0284c7]" />
+                      <span aria-hidden="true" className="h-2 w-2 border-2 border-[#7356ed]" />
                       {order.dropoffLabel}
                     </span>
                   </div>
@@ -855,7 +855,7 @@ export function StudentDashboardPage() {
                       presetDescription: order.packageDescription,
                       receiverName: order.receiverName,
                     }}
-                    className="pressable inline-flex min-h-9 items-center rounded-full bg-[#e6f7ff] px-3.5 text-xs font-bold text-[#0b2230] hover:bg-[#a9e6ff]"
+                    className="pressable inline-flex min-h-9 items-center rounded-full bg-[#eeeaff] px-3.5 text-xs font-bold text-[#0b2230] hover:bg-[#7356ed]"
                   >
                     Send again
                   </Link>

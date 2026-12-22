@@ -242,7 +242,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
             </button>
             <Link
               to={`/d/${order.trackingCode}`}
-              className="pressable flex min-h-11 items-center justify-center rounded-full bg-[#a9e6ff] px-4 py-2.5 text-center text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+              className="pressable flex min-h-11 items-center justify-center rounded-full bg-[#7356ed] px-4 py-2.5 text-center text-sm font-bold text-[#0b2230] hover:bg-[#5d43df]"
             >
               Open live tracker
             </Link>
@@ -252,7 +252,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
             href={whatsappHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="pressable flex min-h-11 w-full items-center justify-center rounded-full bg-[#e6f7ff] px-4 py-2.5 text-sm font-bold text-[#0b2230] hover:bg-[#d2f0ff]"
+            className="pressable flex min-h-11 w-full items-center justify-center rounded-full bg-[#eeeaff] px-4 py-2.5 text-sm font-bold text-[#0b2230] hover:bg-[#ddd6ff]"
           >
             Share OTP &amp; link on WhatsApp
           </a>
@@ -295,7 +295,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                 type="button"
                 onClick={() => setActivePinMode('pickup')}
                 className={`pressable min-h-9 rounded-full py-1.5 text-xs font-bold ${
-                  activePinMode === 'pickup' ? 'bg-[#a9e6ff] text-[#0b2230]' : 'text-slate-600'
+                  activePinMode === 'pickup' ? 'bg-[#7356ed] text-[#0b2230]' : 'text-slate-600'
                 }`}
               >
                 Pin A: Pickup
@@ -304,7 +304,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                 type="button"
                 onClick={() => setActivePinMode('dropoff')}
                 className={`pressable min-h-9 rounded-full py-1.5 text-xs font-bold ${
-                  activePinMode === 'dropoff' ? 'bg-[#a9e6ff] text-[#0b2230]' : 'text-slate-600'
+                  activePinMode === 'dropoff' ? 'bg-[#7356ed] text-[#0b2230]' : 'text-slate-600'
                 }`}
               >
                 Pin B: Drop-off
@@ -419,7 +419,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                   onClick={() => setPackageDescription(preset)}
                   className={`pressable rounded-full px-3 py-1 text-xs font-semibold ${
                     packageDescription === preset
-                      ? 'bg-[#a9e6ff] text-[#0b2230]'
+                      ? 'bg-[#7356ed] text-[#0b2230]'
                       : 'bg-white text-slate-600 hover:bg-slate-100'
                   }`}
                 >
@@ -442,7 +442,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
               onClick={() => setPaymentMode('ESCROW')}
               className={`pressable rounded-xl border p-3 text-left ${
                 paymentMode === 'ESCROW'
-                  ? 'border-[#0284c7] bg-[#a9e6ff] text-[#0b2230]'
+                  ? 'border-[#7356ed] bg-[#7356ed] text-[#0b2230]'
                   : 'border-slate-200 bg-white text-[#0b2230]'
               }`}
             >
@@ -456,7 +456,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
               onClick={() => setPaymentMode('PAY_ON_DELIVERY')}
               className={`pressable rounded-xl border p-3 text-left ${
                 paymentMode === 'PAY_ON_DELIVERY'
-                  ? 'border-[#0284c7] bg-[#a9e6ff] text-[#0b2230]'
+                  ? 'border-[#7356ed] bg-[#7356ed] text-[#0b2230]'
                   : 'border-slate-200 bg-white text-[#0b2230]'
               }`}
             >
@@ -495,7 +495,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
           <button
             type="submit"
             disabled={submitting}
-            className="pressable min-h-12 w-full rounded-full bg-[#a9e6ff] px-6 py-3 text-sm font-bold text-[#0b2230] tabular-nums hover:bg-[#8fdcff] disabled:opacity-60"
+            className="pressable min-h-12 w-full rounded-full bg-[#7356ed] px-6 py-3 text-sm font-bold text-[#0b2230] tabular-nums hover:bg-[#5d43df] disabled:opacity-60"
           >
             {submitting
               ? 'Creating delivery...'

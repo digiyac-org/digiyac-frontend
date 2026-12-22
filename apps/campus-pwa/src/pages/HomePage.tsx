@@ -119,7 +119,7 @@ export function HomePage() {
                 onClick={() => setPaymentMode('ESCROW')}
                 aria-pressed={paymentMode === 'ESCROW'}
                 className={`pressable py-1 ${paymentMode === 'ESCROW'
-                  ? 'font-bold text-[#0b2230] underline decoration-[#0284c7] decoration-2 underline-offset-6'
+                  ? 'font-bold text-[#0b2230] underline decoration-[#7356ed] decoration-2 underline-offset-6'
                   : 'font-medium text-slate-500 hover:text-[#0b2230]'
                   }`}
               >
@@ -130,7 +130,7 @@ export function HomePage() {
                 onClick={() => setPaymentMode('PAY_ON_DELIVERY')}
                 aria-pressed={paymentMode === 'PAY_ON_DELIVERY'}
                 className={`pressable py-1 ${paymentMode === 'PAY_ON_DELIVERY'
-                  ? 'font-bold text-[#0b2230] underline decoration-[#0284c7] decoration-2 underline-offset-6'
+                  ? 'font-bold text-[#0b2230] underline decoration-[#7356ed] decoration-2 underline-offset-6'
                   : 'font-medium text-slate-500 hover:text-[#0b2230]'
                   }`}
               >
@@ -151,7 +151,7 @@ export function HomePage() {
                   dropoffCoords: dropoff.coords,
                   paymentMode,
                 }}
-                className="pressable inline-flex min-h-12 items-center justify-center rounded-full bg-[#a9e6ff] px-7 text-sm font-bold text-[#0b2230] tabular-nums hover:bg-[#8fdcff]"
+                className="pressable inline-flex min-h-12 items-center justify-center rounded-full bg-[#7356ed] px-7 text-sm font-bold text-[#0b2230] tabular-nums hover:bg-[#5d43df]"
               >
                 See fee · {formatMinorCurrency(feeMinor, 'GHS')}
               </Link>
@@ -191,7 +191,7 @@ export function HomePage() {
                       paymentMode: errand.paymentMode,
                       presetDescription: errand.presetDescription,
                     }}
-                    className="pressable rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0b2230] hover:border-[#0284c7] hover:bg-[#f4faff]"
+                    className="pressable rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0b2230] hover:border-[#7356ed] hover:bg-[#f4f1ff]"
                   >
                     {errand.label}
                   </Link>
@@ -242,12 +242,12 @@ export function HomePage() {
                     role="tab"
                     aria-selected={selected}
                     onClick={() => setActiveStep(idx as 0 | 1 | 2)}
-                    className={`pressable block w-full rounded-xl px-4 py-4 text-left ${selected ? 'bg-[#f4faff]' : 'bg-white hover:bg-slate-50'
+                    className={`pressable block w-full rounded-xl px-4 py-4 text-left ${selected ? 'bg-[#f4f1ff]' : 'bg-white hover:bg-slate-50'
                       }`}
                   >
                     <div className="flex items-baseline gap-3">
                       <span
-                        className={`text-xs font-bold tracking-wider tabular-nums ${selected ? 'text-[#0369a1]' : 'text-slate-500'
+                        className={`text-xs font-bold tracking-wider tabular-nums ${selected ? 'text-[#4c35c8]' : 'text-slate-500'
                           }`}
                       >
                         {step.number}
@@ -263,7 +263,7 @@ export function HomePage() {
 
           {/* Live Interactive Order Card Stage */}
           <div className="lg:col-span-7">
-            <div className="rounded-2xl bg-[#f4f9fc] p-5 sm:p-10">
+            <div className="rounded-2xl bg-[#f8f7fc] p-5 sm:p-10">
               <div className="rounded-2xl border border-slate-200/90 bg-white p-6 sm:p-7">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                   <div>
@@ -272,7 +272,7 @@ export function HomePage() {
                       DGY-849201
                     </div>
                   </div>
-                  <span className="rounded-full bg-[#e6f7ff] px-3 py-1 text-xs font-bold text-[#0b2230]">
+                  <span className="rounded-full bg-[#eeeaff] px-3 py-1 text-xs font-bold text-[#0b2230]">
                     {activeStep === 0 && 'Awaiting pickup'}
                     {activeStep === 1 && 'At 50m geofence'}
                     {activeStep === 2 && 'Delivered · OTP verified'}
@@ -305,7 +305,7 @@ export function HomePage() {
                     <Link
                       to="/send"
                       state={{ pickupId: pickup.id, dropoffId: dropoff.id, paymentMode }}
-                      className="pressable inline-flex min-h-10 items-center rounded-full bg-[#a9e6ff] px-5 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+                      className="pressable inline-flex min-h-10 items-center rounded-full bg-[#7356ed] px-5 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
                     >
                       Dispatch this route
                     </Link>
@@ -320,7 +320,7 @@ export function HomePage() {
                     </div>
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-slate-500">GPS arrival check</span>
-                      <span className="font-bold text-[#0369a1] tabular-nums">18m from {pickup.name}</span>
+                      <span className="font-bold text-[#4c35c8] tabular-nums">18m from {pickup.name}</span>
                     </div>
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-slate-500">Pickup proof</span>
@@ -337,7 +337,7 @@ export function HomePage() {
                         {['4', '8', '2', '9'].map((digit, i) => (
                           <span
                             key={i}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#e6f7ff]"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#eeeaff]"
                           >
                             {digit}
                           </span>
@@ -377,7 +377,7 @@ export function HomePage() {
 
             <form
               onSubmit={handleQuickTrack}
-              className="flex h-12 items-center rounded-xl border border-slate-200 bg-white pl-3.5 pr-1.5 focus-within:border-[#0284c7]"
+              className="flex h-12 items-center rounded-xl border border-slate-200 bg-white pl-3.5 pr-1.5 focus-within:border-[#7356ed]"
             >
               <input
                 value={trackCode}
@@ -388,7 +388,7 @@ export function HomePage() {
               />
               <button
                 type="submit"
-                className="pressable shrink-0 rounded-lg bg-[#a9e6ff] px-4 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+                className="pressable shrink-0 rounded-lg bg-[#7356ed] px-4 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
               >
                 Track
               </button>
@@ -414,12 +414,12 @@ export function HomePage() {
 
       {/* Band 4b: Deep-Slate Courier Anchor */}
       <section className="mx-auto max-w-6xl px-5 pb-20 sm:px-8 sm:pb-28">
-        <div className="flex flex-col gap-8 rounded-2xl bg-[#0b2230] px-7 py-10 text-white sm:px-12 sm:py-14 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-8 rounded-2xl bg-[#2b2046] px-7 py-10 text-white sm:px-12 sm:py-14 lg:flex-row lg:items-center lg:justify-between">
           <div className="max-w-xl space-y-2.5">
             <h2 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-white sm:text-3xl">
               Earn between lectures
             </h2>
-            <p className="text-sm leading-relaxed text-sky-100/90 sm:text-base">
+            <p className="text-sm leading-relaxed text-violet-100/90 sm:text-base">
               Verify your student ID once, accept deliveries along your daily hostel-to-faculty walk, and keep 80% of every fee.
             </p>
           </div>
@@ -427,7 +427,7 @@ export function HomePage() {
           <div className="flex flex-wrap items-center gap-3">
             <Link
               to={session ? '/runner' : '/signup?intent=courier'}
-              className="pressable inline-flex min-h-11 items-center rounded-full bg-[#a9e6ff] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#8fdcff]"
+              className="pressable inline-flex min-h-11 items-center rounded-full bg-[#7356ed] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#5d43df]"
             >
               Apply as TTU courier
             </Link>

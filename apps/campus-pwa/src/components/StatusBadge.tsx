@@ -21,7 +21,7 @@ const KYC_LABELS: Record<RunnerKycStatus, { label: string; tone: 'neutral' | 'br
 
 const TONE_CLASS = {
   neutral: 'bg-slate-100 text-slate-600',
-  brand: 'bg-[#e6f7ff] text-[#0b2230]',
+  brand: 'bg-[#eeeaff] text-[#0b2230]',
   ok: 'bg-[var(--ok-tint)] text-[var(--ok)]',
   warn: 'bg-[var(--warn-tint)] text-[var(--warn)]',
   danger: 'bg-[var(--danger-tint)] text-[var(--danger)]',

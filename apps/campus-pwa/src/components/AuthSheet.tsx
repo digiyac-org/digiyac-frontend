@@ -37,7 +37,7 @@ export function AuthSheet({ open, initialMode = 'login', onClose, onAuthenticate
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-[#0b2230]/45 backdrop-blur-[2px] sm:items-center sm:p-6"
+      className="fixed inset-0 z-40 flex items-end justify-center bg-[#2b2046]/45 backdrop-blur-[2px] sm:items-center sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-sheet-title"
