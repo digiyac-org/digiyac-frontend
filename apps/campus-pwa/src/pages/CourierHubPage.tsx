@@ -321,7 +321,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
   if (!session) {
     return (
       <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center sm:p-8">
-        <h1 className="font-display text-2xl font-extrabold text-[#0b2230]">Deliver &amp; earn at TTU</h1>
+        <h1 className="font-display text-2xl font-extrabold text-[#0b2230]">Deliver &amp; earn across Takoradi</h1>
         <p className="mt-2 text-sm text-slate-600">
           Keep 80% of every delivery fee. Create an account and complete quick courier KYC to get started.
         </p>
@@ -330,7 +330,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
             to="/signup?intent=courier"
             className="pressable inline-flex min-h-11 items-center justify-center rounded-full bg-[#7356ed] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#5d43df]"
           >
-            Apply as TTU courier
+            Apply as courier
           </Link>
           <button
             type="button"
@@ -361,7 +361,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
           <div className="courier-application__intro-top">
             <span className="courier-application__eyebrow">
               <span aria-hidden="true" />
-              TTU COURIER ONBOARDING
+              COURIER ONBOARDING
             </span>
           {resubmitting && (
             <button
@@ -595,7 +595,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
 
           <div>
             <label htmlFor="kyc-guarantor" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
-              Campus guarantor WhatsApp phone
+              Guarantor WhatsApp phone
             </label>
             <input
               id="kyc-guarantor"
@@ -631,7 +631,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
             <p className="mt-1 text-sm text-slate-600">
               {kyc.kycStatus === 'PENDING_APPROVAL'
                 ? 'Your verification credentials are under review. Your courier workspace unlocks as soon as an admin approves your KYC.'
-                : 'Your courier profile is not currently active for deliveries. Contact TTU campus support for details.'}
+                : 'Your courier profile is not currently active for deliveries. Contact DIGIYAC support for details.'}
             </p>
           </div>
           <KycStatusBadge status={kyc.kycStatus} />
@@ -749,8 +749,8 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                   <h2 className="text-sm font-semibold text-[var(--ink)]">Live Dispatch Radar</h2>
                   <p className="text-xs text-[var(--ink-muted)]">
                     {presence?.online
-                      ? 'Online at TTU. Receiving nearby 20-second parcel offers.'
-                      : 'Go online to share your campus location and receive live offers.'}
+                      ? 'Online in Takoradi. Receiving nearby 20-second parcel offers.'
+                      : 'Go online to share your location and receive live offers.'}
                   </p>
                 </div>
                 <button
@@ -1005,7 +1005,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center">
               <h2 className="text-sm font-semibold text-[var(--ink)]">No active courier trips yet</h2>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                Once your courier KYC is approved, claimed campus deliveries and wallet ledger postings will appear here.
+                Once your courier KYC is approved, claimed deliveries and wallet ledger postings will appear here.
               </p>
             </div>
           )}

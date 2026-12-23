@@ -34,31 +34,31 @@ const PROGRESS_STAGES: { label: string; statuses: OrderStatus[] }[] = [
 
 const QUICK_ERRANDS = [
   {
-    label: 'Keys',
-    title: 'Keys & ID',
-    subtitle: 'Hand off forgotten keys across town in minutes.',
-    presetDescription: 'Keys and ID card',
+    label: 'Docs',
+    title: 'Documents & keys',
+    subtitle: 'Send contracts, envelopes, or keys across town.',
+    presetDescription: 'Envelope or important documents',
     paymentMode: 'ESCROW' as PaymentMode,
   },
   {
-    label: 'Notes',
-    title: 'Lecture notes & lab gear',
-    subtitle: 'Send handouts, calculators, or coats before class.',
-    presetDescription: 'Bound lecture notes and lab manual',
+    label: 'Parcel',
+    title: 'Small box or parcel',
+    subtitle: 'Hand off clothes, gifts, or sealed packages safely.',
+    presetDescription: 'Small sealed box or package',
     paymentMode: 'ESCROW' as PaymentMode,
   },
   {
     label: 'Food',
-    title: 'Warm meal or care pack',
-    subtitle: 'Deliver food packs from hostel to faculty gate.',
-    presetDescription: 'Warm food pack from hostel',
+    title: 'Food & groceries',
+    subtitle: 'Deliver warm meals or grocery bags across Takoradi.',
+    presetDescription: 'Meal or grocery bag',
     paymentMode: 'PAY_ON_DELIVERY' as PaymentMode,
   },
   {
-    label: 'Charger',
-    title: 'Charger & cables',
-    subtitle: 'Rush a laptop or phone charger across campus.',
-    presetDescription: 'Phone charger and power cable',
+    label: 'Tech',
+    title: 'Electronics & gear',
+    subtitle: 'Send phones, laptops, or accessories with OTP protection.',
+    presetDescription: 'Phone, laptop, or accessories',
     paymentMode: 'ESCROW' as PaymentMode,
   },
 ];
@@ -307,7 +307,7 @@ export function StudentDashboardPage() {
             {greeting}, {firstName}
           </h1>
           <p className="mt-1 text-sm text-slate-600 tabular-nums">
-            TTU, Takoradi · {orders.length} {orders.length === 1 ? 'delivery' : 'deliveries'}
+            Takoradi, Ghana · {orders.length} {orders.length === 1 ? 'delivery' : 'deliveries'}
           </p>
         </div>
 
@@ -437,7 +437,7 @@ export function StudentDashboardPage() {
       )}
 
       {/* Map-First Full-Stage Hero with Floating Apple-Maps-Style Dispatch Sheet */}
-      <section aria-label="Campus dispatch map" className="relative flex flex-col gap-4 lg:block">
+      <section aria-label="Live dispatch map" className="relative flex flex-col gap-4 lg:block">
         {/* Floating Dispatch Sheet (stacks cleanly above map on mobile, floats over left edge on desktop) */}
         <div className="rounded-2xl border border-slate-200 bg-white p-5 lg:absolute lg:top-4 lg:bottom-4 lg:left-4 lg:z-20 lg:flex lg:w-[388px] lg:flex-col lg:justify-between lg:border-0 lg:bg-white/95 lg:shadow-[0_14px_40px_-14px_rgba(11,34,48,0.22)] lg:backdrop-blur-md">
           <div className="space-y-4">
@@ -534,7 +534,7 @@ export function StudentDashboardPage() {
                   }}
                   className="pressable inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 font-semibold text-[#0b2230] hover:bg-[#eeeaff]"
                 >
-                  <span>Hostel</span>
+                  <span>Home</span>
                   <span className="max-w-[96px] truncate text-slate-600">{savedHostel.name}</span>
                 </button>
                 <button
@@ -547,7 +547,7 @@ export function StudentDashboardPage() {
                   }}
                   className="pressable inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 font-semibold text-[#0b2230] hover:bg-[#eeeaff]"
                 >
-                  <span>Faculty</span>
+                  <span>Work</span>
                   <span className="max-w-[96px] truncate text-slate-600">{savedFaculty.name}</span>
                 </button>
               </div>
@@ -709,7 +709,7 @@ export function StudentDashboardPage() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-4">
             <h2 className="font-display text-lg font-extrabold text-[#0b2230]">
-              {orders.length === 0 ? 'Quick-start campus errands' : 'Delivery history'}
+              {orders.length === 0 ? 'Quick-start deliveries' : 'Delivery history'}
             </h2>
             {orders.length > 0 && (
               <div role="group" aria-label="Filter deliveries" className="inline-flex rounded-xl bg-slate-100 p-1">
@@ -870,14 +870,14 @@ export function StudentDashboardPage() {
       <section className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-6 text-xs text-slate-600">
         <span>
           {isCourierRole
-            ? 'Your courier workspace is active for TTU campus trips.'
-            : 'Walking between lectures at TTU? Keep 80% of every delivery fee.'}
+            ? 'Your courier workspace is active for local and metro trips.'
+            : 'Delivering around Takoradi? Keep 80% of every delivery fee.'}
         </span>
         <Link
           to="/runner"
           className="font-bold text-[#0b2230] underline decoration-slate-300 underline-offset-4 hover:decoration-[#0b2230]"
         >
-          {isCourierRole ? 'Open Courier Workspace' : 'Apply as TTU courier'}
+          {isCourierRole ? 'Open Courier Workspace' : 'Apply as courier'}
         </Link>
       </section>
     </div>

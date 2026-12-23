@@ -97,7 +97,7 @@ export function LocationSearchInput({
   eyebrow,
   value,
   onChange,
-  placeholder = 'Search TTU hall or Takoradi location',
+  placeholder = 'Search Takoradi address or landmark',
   markerShape,
   variant = 'boxed',
   rightPaddingClass = 'pr-9',
@@ -181,7 +181,7 @@ export function LocationSearchInput({
     key: `ttu-${lm.id}`,
     id: lm.id,
     name: lm.name,
-    subtitle: `${lm.zone} · TTU Campus`,
+    subtitle: `${lm.zone} · Takoradi`,
     coords: lm.coords,
     isCampus: true,
   }));
@@ -215,7 +215,7 @@ export function LocationSearchInput({
         setLocating(false);
       },
       () => {
-        setGpsError('Location permission denied. Search a place or pick a TTU landmark.');
+        setGpsError('Location permission denied. Search an address or pick a Takoradi landmark.');
         setLocating(false);
       },
       { enableHighAccuracy: true, timeout: 8000 },
@@ -332,7 +332,7 @@ export function LocationSearchInput({
           {localMatches.length > 0 && (
             <div className="mt-1 border-t border-slate-100 pt-1">
               <div className="px-3 py-1 text-[10px] font-bold tracking-wide text-slate-500 uppercase">
-                TTU Campus Landmarks
+                Popular Takoradi Landmarks
               </div>
               {localMatches.slice(0, isEditing && query.trim() ? 4 : 6).map((item) => (
                 <button
@@ -348,7 +348,7 @@ export function LocationSearchInput({
                     <div className="truncate text-[11px] text-slate-600">{item.subtitle}</div>
                   </div>
                   <span className="shrink-0 rounded-full bg-[#eeeaff] px-2 py-0.5 text-[10px] font-bold text-[#0b2230]">
-                    TTU
+                    Pin
                   </span>
                 </button>
               ))}
@@ -379,7 +379,7 @@ export function LocationSearchInput({
 
           {isEditing && query.trim().length >= 2 && !searching && localMatches.length === 0 && remoteResults.length === 0 && (
             <div className="px-3 py-3 text-xs text-slate-600">
-              No places found for &ldquo;{query.trim()}&rdquo;. Try a TTU hall or Takoradi area name.
+              No places found for &ldquo;{query.trim()}&rdquo;. Try a Takoradi street or area name.
             </div>
           )}
         </div>

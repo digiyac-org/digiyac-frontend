@@ -314,7 +314,7 @@ function GoogleCampusMap({
     <div
       className={`relative w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[#eaf3f8] ${heightClass}`}
     >
-      <div ref={containerRef} aria-label="Interactive campus map" className="h-full w-full" />
+      <div ref={containerRef} aria-label="Interactive delivery map" className="h-full w-full" />
       <MapLayerToggle mapMode={mapMode} onChange={setMapMode} className={layerToggleClassName} />
     </div>
   );
@@ -776,7 +776,7 @@ function MapLibreCampusMap({
     <div
       className={`relative w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[#eaf3f8] ${heightClass}`}
     >
-      <div ref={containerRef} aria-label="Interactive campus map" className="h-full w-full" />
+      <div ref={containerRef} aria-label="Interactive delivery map" className="h-full w-full" />
       <MapLayerToggle mapMode={mapMode} onChange={setMapMode} className={layerToggleClassName} />
     </div>
   );

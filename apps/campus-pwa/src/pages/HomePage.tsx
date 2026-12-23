@@ -12,10 +12,10 @@ import { LocationSearchInput, type SelectedLocation } from '../components/Locati
 import { useSession } from '../hooks/useSession';
 
 const QUICK_ERRANDS = [
-  { label: 'Keys & ID', presetDescription: 'Keys and ID card', paymentMode: 'ESCROW' as PaymentMode },
-  { label: 'Documents', presetDescription: 'Documents and folder', paymentMode: 'ESCROW' as PaymentMode },
-  { label: 'Food pack', presetDescription: 'Warm food pack', paymentMode: 'PAY_ON_DELIVERY' as PaymentMode },
-  { label: 'Charger', presetDescription: 'Phone charger and power cable', paymentMode: 'ESCROW' as PaymentMode },
+  { label: 'Documents', presetDescription: 'Envelope or important documents', paymentMode: 'ESCROW' as PaymentMode },
+  { label: 'Small parcel', presetDescription: 'Small sealed box or package', paymentMode: 'ESCROW' as PaymentMode },
+  { label: 'Food & groceries', presetDescription: 'Meal or grocery bag', paymentMode: 'PAY_ON_DELIVERY' as PaymentMode },
+  { label: 'Electronics', presetDescription: 'Phone, laptop, or accessories', paymentMode: 'ESCROW' as PaymentMode },
 ];
 
 const SPEC_FACTS = [
@@ -315,7 +315,7 @@ export function HomePage() {
                 {activeStep === 1 && (
                   <div className="mt-5 space-y-3 border-t border-slate-100 pt-5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-500">Assigned TTU courier</span>
+                      <span className="font-medium text-slate-500">Assigned courier</span>
                       <span className="font-bold text-[#0b2230]">Verified courier · Foot</span>
                     </div>
                     <div className="flex items-center justify-between text-xs">

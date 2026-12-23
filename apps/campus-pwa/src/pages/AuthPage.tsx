@@ -101,7 +101,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
             />
           </div>
 
-          <p className="auth-card__footnote">TTU, Takoradi · Campus package delivery · GHS</p>
+          <p className="auth-card__footnote">Takoradi, Ghana · Fast local delivery · GHS</p>
         </section>
 
         <aside className="auth-card__art" aria-label="Local delivery made easy">
@@ -123,7 +123,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
                 ✓
               </span>
               <span>
-                <strong>Made for campus</strong>
+                <strong>Built for Ghana</strong>
                 <small>Simple, safe, and close by</small>
               </span>
             </div>

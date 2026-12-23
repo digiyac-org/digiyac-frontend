@@ -89,17 +89,17 @@ export function AuthForm({
             ? 'Welcome back'
             : mode === 'register'
               ? signupIntent === 'courier'
-                ? 'Apply as a TTU courier'
+                ? 'Apply as a DIGIYAC courier'
                 : 'Create your account'
               : 'Quick guest pass'}
         </h1>
         <p className={`mt-2 text-sm leading-relaxed text-slate-600 ${isSplitAppearance ? 'auth-form__description' : ''}`}>
           {mode === 'login'
-            ? 'Sign in to send packages or track your TTU deliveries.'
+            ? 'Sign in to send packages or track your deliveries.'
             : mode === 'register'
               ? signupIntent === 'courier'
                 ? 'Create your account first, then complete quick courier KYC to keep 80% per delivery.'
-                : 'Send keys, notes, or parcels across TTU, Takoradi.'
+                : 'Send documents, parcels, or essentials across Takoradi, Ghana.'
               : 'Send a package right away using just your WhatsApp number.'}
         </p>
       </div>

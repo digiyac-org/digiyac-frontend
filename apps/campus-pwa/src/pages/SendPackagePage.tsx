@@ -34,10 +34,10 @@ interface RoutePrefillState {
 }
 
 const PACKAGE_PRESETS = [
-  'Keys & ID',
-  'Lecture notes',
-  'Phone charger',
-  'Food pack',
+  'Documents',
+  'Small parcel',
+  'Food & groceries',
+  'Electronics',
 ];
 
 export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
