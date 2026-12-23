@@ -12,34 +12,34 @@ import { LocationSearchInput, type SelectedLocation } from '../components/Locati
 import { useSession } from '../hooks/useSession';
 
 const QUICK_ERRANDS = [
-  { label: 'Hostel keys', presetDescription: 'Hostel keys and student ID', paymentMode: 'ESCROW' as PaymentMode },
-  { label: 'Lecture notes', presetDescription: 'Bound lecture notes and lab manual', paymentMode: 'ESCROW' as PaymentMode },
-  { label: 'Food pack', presetDescription: 'Warm food pack from hostel', paymentMode: 'PAY_ON_DELIVERY' as PaymentMode },
-  { label: 'Charger', presetDescription: 'Phone charger and power cable', paymentMode: 'ESCROW' as PaymentMode },
+  { label: 'Documents', presetDescription: 'Envelope or important documents', paymentMode: 'ESCROW' as PaymentMode },
+  { label: 'Small parcel', presetDescription: 'Small sealed box or package', paymentMode: 'ESCROW' as PaymentMode },
+  { label: 'Food & groceries', presetDescription: 'Meal or grocery bag', paymentMode: 'PAY_ON_DELIVERY' as PaymentMode },
+  { label: 'Electronics', presetDescription: 'Phone, laptop, or accessories', paymentMode: 'ESCROW' as PaymentMode },
 ];
 
 const SPEC_FACTS = [
-  { value: 'From GH₵5', label: 'Distance-calculated fare' },
+  { value: 'From GH₵5', label: 'Tapered distance fare' },
   { value: '50m', label: 'GPS arrival geofence' },
   { value: '4-digit', label: 'OTP escrow release' },
-  { value: '80%', label: 'Kept by TTU couriers' },
+  { value: '80%', label: 'Kept by couriers' },
 ];
 
 const WORKFLOW_STEPS = [
   {
     number: '01',
     title: 'Pin pickup and drop-off',
-    body: "Choose your pickup landmark and your friend's hostel or faculty at TTU to lock the fare.",
+    body: 'Choose your pickup and drop-off points anywhere in Takoradi to lock in your fair distance fare.',
   },
   {
     number: '02',
     title: 'Verified courier check-in',
-    body: 'A vetted student courier accepts nearby, enters the 50m geofence, and logs pickup proof.',
+    body: 'A vetted local courier accepts nearby, enters the 50m geofence, and logs pickup proof.',
   },
   {
     number: '03',
     title: '4-digit OTP escrow release',
-    body: 'Prepaid funds release only when your friend confirms their 4-digit delivery code in person.',
+    body: 'Prepaid funds release only when your recipient confirms their 4-digit delivery code in person.',
   },
 ];
 
@@ -79,11 +79,11 @@ export function HomePage() {
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-16">
           <div className="max-w-md lg:col-span-5">
             <h1 className="font-display text-4xl font-extrabold leading-[1.06] tracking-[-0.03em] text-[#0b2230] sm:text-5xl">
-              Send on campus
+              Send anywhere
             </h1>
 
             <p className="mt-4 max-w-[36ch] text-base leading-relaxed text-slate-600">
-              Keys, notes, or parcels across TTU, Takoradi by verified student couriers.
+              Keys, documents, or parcels across Takoradi, Ghana by verified local couriers.
             </p>
 
             {/* Tight Route Composer with Live Search & GPS */}
@@ -134,7 +134,7 @@ export function HomePage() {
                   : 'font-medium text-slate-500 hover:text-[#0b2230]'
                   }`}
               >
-                Pay at gate
+                Pay on delivery
               </button>
             </div>
 
@@ -203,7 +203,7 @@ export function HomePage() {
           <div className="lg:col-span-7">
             <img
               src="/images/hero.jpg"
-              alt="Courier walking out of a mobile route map carrying a campus parcel"
+              alt="Courier walking out of a mobile route map carrying a parcel"
               className="mx-auto w-full max-w-lg object-contain lg:max-w-xl"
             />
           </div>
@@ -296,7 +296,7 @@ export function HomePage() {
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-5">
                     <div>
                       <div className="text-xs font-medium text-slate-500">
-                        {paymentMode === 'ESCROW' ? 'Escrow locked fee' : 'Pay at gate fee'} · {meters}m
+                        {paymentMode === 'ESCROW' ? 'Escrow locked fee' : 'Pay on delivery fee'} · {meters}m
                       </div>
                       <div className="mt-0.5 font-display text-2xl font-extrabold text-[#0b2230] tabular-nums">
                         {formatMinorCurrency(feeMinor, 'GHS')}
@@ -315,8 +315,8 @@ export function HomePage() {
                 {activeStep === 1 && (
                   <div className="mt-5 space-y-3 border-t border-slate-100 pt-5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-500">Assigned TTU courier</span>
-                      <span className="font-bold text-[#0b2230]">Verified student · Foot</span>
+                      <span className="font-medium text-slate-500">Assigned courier</span>
+                      <span className="font-bold text-[#0b2230]">Verified courier · Foot</span>
                     </div>
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-slate-500">GPS arrival check</span>
@@ -368,10 +368,10 @@ export function HomePage() {
           <div className="space-y-6 lg:col-span-5">
             <div className="space-y-3">
               <h2 className="font-display text-2xl font-extrabold leading-tight tracking-[-0.025em] text-[#0b2230] sm:text-3xl">
-                Live at TTU, Takoradi
+                Live in Takoradi, Ghana
               </h2>
-              <p className="max-w-[36ch] text-sm leading-relaxed text-slate-600 tabular-nums sm:text-base">
-                {meters}m from {pickup.name} to {dropoff.name}. Expanding next to KNUST, UG Legon, and UCC.
+              <p className="max-w-[38ch] text-sm leading-relaxed text-slate-600 sm:text-base">
+                Send parcels across Takoradi with live GPS tracking and fair tapered fares. Expanding next to Cape Coast, Kumasi, and Accra.
               </p>
             </div>
 
@@ -417,10 +417,10 @@ export function HomePage() {
         <div className="flex flex-col gap-8 rounded-2xl bg-[#2b2046] px-7 py-10 text-white sm:px-12 sm:py-14 lg:flex-row lg:items-center lg:justify-between">
           <div className="max-w-xl space-y-2.5">
             <h2 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-white sm:text-3xl">
-              Earn between lectures
+              Deliver &amp; earn on your route
             </h2>
             <p className="text-sm leading-relaxed text-violet-100/90 sm:text-base">
-              Verify your student ID once, accept deliveries along your daily hostel-to-faculty walk, and keep 80% of every fee.
+              Verify your Ghana Card or National ID once, accept deliveries along your daily route, and keep 80% of every fee.
             </p>
           </div>
 
@@ -429,7 +429,7 @@ export function HomePage() {
               to={session ? '/runner' : '/signup?intent=courier'}
               className="pressable inline-flex min-h-11 items-center rounded-full bg-[#7356ed] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#5d43df]"
             >
-              Apply as TTU courier
+              Apply as courier
             </Link>
             <Link
               to="/send"

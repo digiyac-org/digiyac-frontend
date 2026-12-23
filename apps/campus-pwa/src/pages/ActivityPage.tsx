@@ -104,7 +104,7 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
         <div className="mx-auto max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center sm:p-8">
           <p className="text-sm font-medium text-[var(--ink)]">No deliveries sent yet</p>
           <p className="mt-1 text-xs text-[var(--ink-muted)]">
-            Drop a pickup and hostel pin on the Send tab to dispatch your first package.
+            Choose a pickup and drop-off location on the Send tab to dispatch your first package.
           </p>
           <Link
             to="/send"

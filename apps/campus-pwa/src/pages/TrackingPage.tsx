@@ -64,7 +64,7 @@ export function TrackingPage() {
           to="/"
           className="pressable inline-block rounded-full bg-[#7356ed] px-5 py-2.5 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
         >
-          Back to campus map
+          Back to live map
         </Link>
       </div>
     );

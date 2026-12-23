@@ -140,9 +140,9 @@ function OperationsRadarPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[var(--ink)]">Live Campus Operations Radar</h1>
+          <h1 className="font-display text-2xl font-extrabold text-[var(--ink)]">Live Operations Radar</h1>
           <p className="mt-0.5 text-sm text-[var(--ink-muted)]">
-            Escrow liability, platform commission revenue, and active campus landmarks.
+            Escrow liability, platform commission revenue, and active service landmarks.
           </p>
         </div>
         {session && (
@@ -426,7 +426,7 @@ function CourierKycQueuePage() {
         <div>
           <h1 className="font-display text-2xl font-extrabold text-[var(--ink)]">Courier KYC Verification Queue</h1>
           <p className="mt-0.5 text-sm text-[var(--ink-muted)]">
-            Inspect TTU student IDs, live selfies, and guarantor numbers before approving campus couriers.
+            Inspect Ghana Card / National IDs, live selfies, and guarantor numbers before approving couriers.
           </p>
         </div>
         {session && (
@@ -489,8 +489,8 @@ function CourierKycQueuePage() {
               <table className="w-full min-w-[760px] text-left text-xs">
                 <thead className="border-b border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]">
                   <tr>
-                    <th className="px-4 py-3 font-semibold">Student</th>
-                    <th className="px-4 py-3 font-semibold">Matric &amp; Mode</th>
+                    <th className="px-4 py-3 font-semibold">Applicant</th>
+                    <th className="px-4 py-3 font-semibold">National ID &amp; Mode</th>
                     <th className="px-4 py-3 font-semibold">Documents</th>
                     <th className="px-4 py-3 font-semibold">Status</th>
                     <th className="px-4 py-3 font-semibold text-right">Actions</th>
@@ -506,7 +506,7 @@ function CourierKycQueuePage() {
                         </div>
                       </td>
                       <td className="px-4 py-3.5 tabular-nums">
-                        <div className="font-semibold">{app.matricNumber}</div>
+                        <div className="font-semibold">{app.nationalIdNumber}</div>
                         <div className="text-[11px] text-[var(--ink-muted)]">
                           {app.transportMode} · Guarantor: {app.guarantorPhone}
                         </div>
@@ -515,7 +515,7 @@ function CourierKycQueuePage() {
                         <div className="flex flex-wrap items-center gap-3 font-semibold text-[#4c35c8]">
                           <button
                             type="button"
-                            onClick={() => setPreviewDoc({ title: `${app.fullName} · Student ID`, url: app.idDocumentUrl })}
+                            onClick={() => setPreviewDoc({ title: `${app.fullName} · Ghana Card / ID`, url: app.idDocumentUrl })}
                             className="inline-flex items-center gap-1.5 underline underline-offset-4 hover:text-[#0b2230]"
                           >
                             {app.idDocumentUrl.startsWith('data:image/') && (
@@ -525,7 +525,7 @@ function CourierKycQueuePage() {
                                 className="h-6 w-8 rounded border border-slate-200 object-cover"
                               />
                             )}
-                            <span>Student ID</span>
+                            <span>ID photo</span>
                           </button>
                           <button
                             type="button"
@@ -733,7 +733,7 @@ function CampusesPricingPage() {
         <div>
           <h1 className="font-display text-2xl font-extrabold text-[var(--ink)]">Campuses, Landmarks &amp; Surge</h1>
           <p className="mt-0.5 text-sm text-[var(--ink-muted)]">
-            Live PostGIS campus pricing, commission rates, debt limits, and demand surge multipliers.
+            Live PostGIS service-area pricing, commission rates, debt limits, and demand surge multipliers.
           </p>
         </div>
         <button
@@ -830,9 +830,9 @@ function CampusesPricingPage() {
         <div className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold text-[var(--ink)]">Verified Campus Landmarks ({landmarks.length})</h2>
+              <h2 className="text-sm font-bold text-[var(--ink)]">Verified Landmarks ({landmarks.length})</h2>
               <p className="text-xs text-[var(--ink-muted)]">
-                PostGIS WGS-84 coordinates served to students, couriers, and dispatch pricing.
+                PostGIS WGS-84 coordinates served to senders, couriers, and dispatch pricing.
               </p>
             </div>
           </div>
@@ -850,7 +850,7 @@ function CampusesPricingPage() {
                 required
                 value={newZone}
                 onChange={(e) => setNewZone(e.target.value)}
-                placeholder="Zone (Hostels / Academic)"
+                placeholder="Zone (e.g. Central / Anaji / TTU)"
                 className="rounded-xl border border-[var(--border)] px-3 py-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)]"
               />
               <div className="grid grid-cols-2 gap-1.5">

@@ -34,10 +34,10 @@ interface RoutePrefillState {
 }
 
 const PACKAGE_PRESETS = [
-  'Hostel keys',
-  'Lecture notes',
-  'Phone charger',
-  'Food pack',
+  'Documents',
+  'Small parcel',
+  'Food & groceries',
+  'Electronics',
 ];
 
 export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
@@ -279,10 +279,10 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-extrabold text-[var(--ink)] sm:text-3xl">
-            Dispatch a campus courier
+            Dispatch a local courier
           </h1>
           <p className="mt-1 text-sm text-[var(--ink-muted)]">
-            Pin pickup and hostel drop-off, then lock your fee with 4-digit OTP protection.
+            Pin pickup and drop-off, then lock your fee with 4-digit OTP protection.
           </p>
         </div>
       </div>
@@ -381,7 +381,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
               }}
               markerShape="square"
               variant="boxed"
-              placeholder="Search hostel, faculty, or Takoradi address"
+              placeholder="Search neighborhood, landmark, or Takoradi address"
             />
           </div>
 
@@ -431,7 +431,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
               required
               value={packageDescription}
               onChange={(e) => setPackageDescription(e.target.value)}
-              placeholder="Hostel keys, charger, and lecture notes"
+              placeholder="Keys, charger, documents, or parcel details"
               className="w-full rounded-xl border border-[var(--border)] bg-white px-3.5 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--ink)]"
             />
           </div>
@@ -469,7 +469,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
 
           <div className="space-y-1.5 rounded-xl bg-white p-3 text-xs text-slate-600">
             <div className="flex justify-between">
-              <span>Base campus fee</span>
+              <span>Base delivery fee</span>
               <span className="font-semibold text-[#0b2230] tabular-nums">
                 {formatMinorCurrency(baseFeeMinor, 'GHS')}
               </span>

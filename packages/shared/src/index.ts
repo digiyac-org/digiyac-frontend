@@ -1,6 +1,6 @@
 export { applyTheme, getStoredTheme, initializeTheme, updateTheme, type ThemeMode } from './theme';
 
-export type UserRole = 'STUDENT' | 'RUNNER' | 'ADMIN' | 'SUPER_ADMIN';
+export type UserRole = 'CUSTOMER' | 'RUNNER' | 'ADMIN' | 'SUPER_ADMIN';
 
 export type AccountTier = 'LIGHT' | 'STANDARD';
 
@@ -85,7 +85,7 @@ export interface AuthTokenResponse {
   user: UserSummary;
 }
 
-export interface RegisterStudentRequest {
+export interface RegisterUserRequest {
   fullName: string;
   phone: string;
   email: string;
@@ -106,7 +106,7 @@ export interface GuestCheckoutRequest {
 
 export interface SubmitRunnerKycRequest {
   universityId: string;
-  matricNumber: string;
+  nationalIdNumber: string;
   bankCode: string;
   accountNumber: string;
   idDocumentUrl: string;
@@ -118,7 +118,7 @@ export interface SubmitRunnerKycRequest {
 export interface RunnerKycResponse {
   userId: string;
   universityId: string;
-  matricNumber: string;
+  nationalIdNumber: string;
   transportMode: TransportMode;
   kycStatus: RunnerKycStatus;
   trustTier: number;
@@ -132,7 +132,7 @@ export interface AdminRunnerKycView {
   fullName: string;
   phone: string;
   email: string | null;
-  matricNumber: string;
+  nationalIdNumber: string;
   transportMode: TransportMode;
   idDocumentUrl: string;
   liveSelfieUrl: string;
@@ -385,12 +385,32 @@ export function distanceMeters(a: Coordinates, b: Coordinates): number {
 
 export const BASE_DELIVERY_FEE_MINOR = 500;
 export const DISTANCE_STEP_METERS = 100;
-export const FEE_PER_DISTANCE_STEP_MINOR = 100;
+export const FEE_PER_DISTANCE_STEP_MINOR = 50;
 
+/**
+ * Piecewise tapered metro pricing matching backend ADR-0001:
+ * 0-1 km: base (GH₵5.00) + GH₵0.50/100m (1 km = GH₵10.00)
+ * 1-5 km: +GH₵2.50/km (5 km = GH₵20.00)
+ * 5-20 km: +GH₵1.50/km (15 km = GH₵35.00)
+ * >20 km: +GH₵1.00/km
+ */
 export function estimateDeliveryFeeMinor(pickup: Coordinates, dropoff: Coordinates): number {
   const meters = distanceMeters(pickup, dropoff);
-  const distanceSteps = meters > 0 ? Math.ceil(meters / DISTANCE_STEP_METERS) : 0;
-  return BASE_DELIVERY_FEE_MINOR + distanceSteps * FEE_PER_DISTANCE_STEP_MINOR;
+  if (meters <= 0) return BASE_DELIVERY_FEE_MINOR;
+
+  const tier1Meters = Math.min(meters, 1_000);
+  const tier1Fee = Math.ceil(tier1Meters / 100) * 50;
+
+  const tier2Meters = Math.max(0, Math.min(meters, 5_000) - 1_000);
+  const tier2Fee = tier2Meters > 0 ? Math.ceil(tier2Meters / 1_000) * 250 : 0;
+
+  const tier3Meters = Math.max(0, Math.min(meters, 20_000) - 5_000);
+  const tier3Fee = tier3Meters > 0 ? Math.ceil(tier3Meters / 1_000) * 150 : 0;
+
+  const tier4Meters = Math.max(0, meters - 20_000);
+  const tier4Fee = tier4Meters > 0 ? Math.ceil(tier4Meters / 1_000) * 100 : 0;
+
+  return BASE_DELIVERY_FEE_MINOR + tier1Fee + tier2Fee + tier3Fee + tier4Fee;
 }
 
 export class ApiError extends Error {
@@ -445,7 +465,7 @@ export const api = {
     ping: () => fetchApi<{ service: string; status: string }>('/api/v1/system/ping'),
   },
   auth: {
-    register: (body: RegisterStudentRequest) =>
+    register: (body: RegisterUserRequest) =>
       fetchApi<AuthTokenResponse>('/api/v1/auth/register', { method: 'POST', body: JSON.stringify(body) }),
     login: (body: LoginRequest) =>
       fetchApi<AuthTokenResponse>('/api/v1/auth/login', { method: 'POST', body: JSON.stringify(body) }),

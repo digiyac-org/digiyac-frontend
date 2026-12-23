@@ -181,7 +181,7 @@ function AppShell() {
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <BrandLogo />
-              <span className="text-xs text-slate-500">TTU, Takoradi · Campus package delivery</span>
+              <span className="text-xs text-slate-500">Takoradi, Ghana · Fast local package delivery</span>
             </div>
 
             <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-slate-500">
@@ -195,7 +195,7 @@ function AppShell() {
                 Become a courier
               </Link>
               <a href="/#campus-radar" className="hover:text-[#0b2230]">
-                Campus map
+                Live map
               </a>
               <span className="text-slate-500">© 2026 DIGIYAC · GHS</span>
             </nav>
