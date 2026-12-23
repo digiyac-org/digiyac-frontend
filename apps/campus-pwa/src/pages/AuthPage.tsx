@@ -175,12 +175,57 @@ export function AuthPage({ initialMode }: AuthPageProps) {
     );
   }
 
+  if (mode === 'register' && signupStep === 'form') {
+    return (
+      <div className="signup-focused-page safe-top safe-bottom">
+        <header className="signup-focused__topbar">
+          <div className="signup-focused__topbar-inner safe-x">
+            <Link to="/" aria-label="DIGIYAC home">
+              <BrandLogo />
+            </Link>
+            <div className="signup-focused__switch">
+              <span className="signup-focused__switch-prompt">
+                {isCourierSignup ? 'Just sending parcels?' : 'Want to deliver?'}
+              </span>
+              <button
+                type="button"
+                className="signup-focused__switch-btn"
+                onClick={() => handleIntentChange(isCourierSignup ? 'customer' : 'courier')}
+              >
+                {isCourierSignup ? 'Sign up to send' : 'Apply as a courier'}
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="signup-focused__stage safe-x dash-enter">
+          <AuthForm
+            mode="register"
+            signupIntent={signupIntent}
+            onSignupIntentChange={handleIntentChange}
+            onModeChange={handleModeChange}
+            onBackToRole={handleChangeRole}
+            appearance="focused"
+            hideIntentToggle
+            onSuccess={(intent) => {
+              const role = getStoredSession()?.user.role;
+              if (explicitTarget) {
+                navigate(explicitTarget, { replace: true });
+              } else if (intent === 'courier' || role === 'RUNNER') {
+                navigate('/runner', { replace: true });
+              } else {
+                navigate('/', { replace: true });
+              }
+            }}
+          />
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="auth-page safe-x safe-top safe-bottom">
-      <main
-        key={mode === 'register' ? 'signup-form' : mode}
-        className={`auth-card${mode === 'register' ? ' auth-card--entering dash-enter' : ''}`}
-      >
+      <main key={mode} className="auth-card">
         <section className="auth-card__form" aria-label="Account access">
           <div className="auth-card__topbar">
             <Link to="/" aria-label="DIGIYAC home">
@@ -195,16 +240,6 @@ export function AuthPage({ initialMode }: AuthPageProps) {
           </div>
 
           <div className="auth-card__form-content">
-            {mode === 'register' && (
-              <button
-                type="button"
-                onClick={handleChangeRole}
-                className="auth-card__change-role pressable"
-              >
-                <span aria-hidden="true">←</span>
-                <span>Change role</span>
-              </button>
-            )}
             <AuthForm
               mode={mode}
               signupIntent={signupIntent}
@@ -228,21 +263,12 @@ export function AuthPage({ initialMode }: AuthPageProps) {
           <p className="auth-card__footnote">Takoradi, Ghana · Fast local delivery · GHS</p>
         </section>
 
-        <aside
-          className="auth-card__art"
-          aria-label={isCourierSignup ? 'Deliver and earn with DIGIYAC' : 'Local delivery made easy'}
-        >
+        <aside className="auth-card__art" aria-label="Local delivery made easy">
           <div className="auth-card__art-copy">
-            <span className="auth-card__eyebrow">
-              {isCourierSignup ? 'EARN WITH DIGIYAC' : 'TAKORADI, CONNECTED'}
-            </span>
-            <h2>
-              {isCourierSignup ? 'Earn on your own schedule.' : 'Good things get there, together.'}
-            </h2>
+            <span className="auth-card__eyebrow">TAKORADI, CONNECTED</span>
+            <h2>Good things get there, together.</h2>
             <p>
-              {isCourierSignup
-                ? 'Deliver locally across Takoradi or carry parcels on inter-city trips.'
-                : 'From documents to everyday parcels, send it across town with a verified local courier.'}
+              From documents to everyday parcels, send it across town with a verified local courier.
             </p>
           </div>
           <div className="auth-card__image-wrap">
