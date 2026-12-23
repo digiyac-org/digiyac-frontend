@@ -12,6 +12,7 @@ interface AuthFormProps {
   onSuccess: (intent: SignupIntent) => void;
   headingId?: string;
   appearance?: 'default' | 'split';
+  hideIntentToggle?: boolean;
 }
 
 const INPUT_CLASS =
@@ -25,6 +26,7 @@ export function AuthForm({
   onSuccess,
   headingId,
   appearance = 'default',
+  hideIntentToggle = false,
 }: AuthFormProps) {
   const isSplitAppearance = appearance === 'split';
   const inputClass = `${INPUT_CLASS} ${isSplitAppearance ? 'auth-form__input' : 'focus:bg-white'}`;
@@ -148,7 +150,7 @@ export function AuthForm({
         onSubmit={handleSubmit}
         className={`mt-6 space-y-4 ${isSplitAppearance ? 'auth-form__fields' : ''}`}
       >
-        {mode === 'register' && onSignupIntentChange && (
+        {mode === 'register' && onSignupIntentChange && !hideIntentToggle && (
           <div role="group" aria-label="Account purpose" className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
