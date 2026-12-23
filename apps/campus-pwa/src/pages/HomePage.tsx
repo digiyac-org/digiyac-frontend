@@ -79,7 +79,7 @@ export function HomePage() {
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-16">
           <div className="max-w-md lg:col-span-5">
             <h1 className="font-display text-4xl font-extrabold leading-[1.06] tracking-[-0.03em] text-[#0b2230] sm:text-5xl">
-              Send on campus
+              Send anywhere
             </h1>
 
             <p className="mt-4 max-w-[36ch] text-base leading-relaxed text-slate-600">
@@ -134,7 +134,7 @@ export function HomePage() {
                   : 'font-medium text-slate-500 hover:text-[#0b2230]'
                   }`}
               >
-                Pay at gate
+                Pay on delivery
               </button>
             </div>
 
@@ -203,7 +203,7 @@ export function HomePage() {
           <div className="lg:col-span-7">
             <img
               src="/images/hero.jpg"
-              alt="Courier walking out of a mobile route map carrying a campus parcel"
+              alt="Courier walking out of a mobile route map carrying a parcel"
               className="mx-auto w-full max-w-lg object-contain lg:max-w-xl"
             />
           </div>
@@ -296,7 +296,7 @@ export function HomePage() {
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-5">
                     <div>
                       <div className="text-xs font-medium text-slate-500">
-                        {paymentMode === 'ESCROW' ? 'Escrow locked fee' : 'Pay at gate fee'} · {meters}m
+                        {paymentMode === 'ESCROW' ? 'Escrow locked fee' : 'Pay on delivery fee'} · {meters}m
                       </div>
                       <div className="mt-0.5 font-display text-2xl font-extrabold text-[#0b2230] tabular-nums">
                         {formatMinorCurrency(feeMinor, 'GHS')}
@@ -368,10 +368,10 @@ export function HomePage() {
           <div className="space-y-6 lg:col-span-5">
             <div className="space-y-3">
               <h2 className="font-display text-2xl font-extrabold leading-tight tracking-[-0.025em] text-[#0b2230] sm:text-3xl">
-                Live at TTU, Takoradi
+                Live in Takoradi, Ghana
               </h2>
-              <p className="max-w-[36ch] text-sm leading-relaxed text-slate-600 tabular-nums sm:text-base">
-                {meters}m from {pickup.name} to {dropoff.name}. Expanding next to KNUST, UG Legon, and UCC.
+              <p className="max-w-[38ch] text-sm leading-relaxed text-slate-600 sm:text-base">
+                Send parcels across Takoradi with live GPS tracking and fair tapered fares. Expanding next to Cape Coast, Kumasi, and Accra.
               </p>
             </div>
 
