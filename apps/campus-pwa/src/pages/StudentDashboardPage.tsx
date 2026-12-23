@@ -35,9 +35,9 @@ const PROGRESS_STAGES: { label: string; statuses: OrderStatus[] }[] = [
 const QUICK_ERRANDS = [
   {
     label: 'Keys',
-    title: 'Hostel keys & ID',
-    subtitle: 'Hand off forgotten keys between halls in minutes.',
-    presetDescription: 'Hostel keys and student ID',
+    title: 'Keys & ID',
+    subtitle: 'Hand off forgotten keys across town in minutes.',
+    presetDescription: 'Keys and ID card',
     paymentMode: 'ESCROW' as PaymentMode,
   },
   {
@@ -253,7 +253,7 @@ export function StudentDashboardPage() {
     }
   }
 
-  const firstName = session?.user.fullName.trim().split(' ')[0] || 'Student';
+  const firstName = session?.user.fullName.trim().split(' ')[0] || 'there';
   const greeting = getTimeGreeting();
   const isCourierRole =
     session?.user.role === 'RUNNER' || session?.user.role === 'ADMIN' || session?.user.role === 'SUPER_ADMIN';

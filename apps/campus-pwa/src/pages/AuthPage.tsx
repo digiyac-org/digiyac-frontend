@@ -17,7 +17,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [signupIntent, setSignupIntent] = useState<SignupIntent>(
-    searchParams.get('intent') === 'courier' ? 'courier' : 'student',
+    searchParams.get('intent') === 'courier' ? 'courier' : 'customer',
   );
 
   const from = (location.state as { from?: string } | null)?.from;
@@ -104,19 +104,18 @@ export function AuthPage({ initialMode }: AuthPageProps) {
           <p className="auth-card__footnote">TTU, Takoradi · Campus package delivery · GHS</p>
         </section>
 
-        <aside className="auth-card__art" aria-label="Campus delivery made easy">
+        <aside className="auth-card__art" aria-label="Local delivery made easy">
           <div className="auth-card__art-copy">
-            <span className="auth-card__eyebrow">YOUR CAMPUS, CONNECTED</span>
+            <span className="auth-card__eyebrow">TAKORADI, CONNECTED</span>
             <h2>Good things get there, together.</h2>
             <p>
-              From notes to the little things you need, get it across campus with a trusted student
-              courier.
+              From documents to everyday parcels, send it across town with a verified local courier.
             </p>
           </div>
           <div className="auth-card__image-wrap">
             <img
               src="/images/hero.jpg"
-              alt="A campus courier delivering a package, shown beside a campus map"
+              alt="A verified courier delivering a package, shown beside a map"
               className="auth-card__image"
             />
             <div className="auth-card__trust-note">

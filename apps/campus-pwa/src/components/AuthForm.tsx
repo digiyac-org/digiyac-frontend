@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api, DEFAULT_UNIVERSITY_ID, saveStoredSession } from '@digiyac/shared';
 
 export type AuthMode = 'login' | 'register' | 'guest';
-export type SignupIntent = 'student' | 'courier';
+export type SignupIntent = 'customer' | 'courier';
 
 interface AuthFormProps {
   mode: AuthMode;
@@ -19,7 +19,7 @@ const INPUT_CLASS =
 
 export function AuthForm({
   mode,
-  signupIntent = 'student',
+  signupIntent = 'customer',
   onSignupIntentChange,
   onModeChange,
   onSuccess,
@@ -67,7 +67,7 @@ export function AuthForm({
 
       if (res.data) {
         saveStoredSession(res.data);
-        onSuccess(mode === 'register' ? signupIntent : 'student');
+        onSuccess(mode === 'register' ? signupIntent : 'customer');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in. Check your details and try again.');
@@ -98,7 +98,7 @@ export function AuthForm({
             ? 'Sign in to send packages or track your TTU deliveries.'
             : mode === 'register'
               ? signupIntent === 'courier'
-                ? 'Create your student account first, then complete quick courier KYC to keep 80% per delivery.'
+                ? 'Create your account first, then complete quick courier KYC to keep 80% per delivery.'
                 : 'Send keys, notes, or parcels across TTU, Takoradi.'
               : 'Send a package right away using just your WhatsApp number.'}
         </p>
@@ -152,16 +152,16 @@ export function AuthForm({
           <div role="group" aria-label="Account purpose" className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              aria-pressed={signupIntent === 'student'}
-              onClick={() => onSignupIntentChange('student')}
+              aria-pressed={signupIntent === 'customer'}
+              onClick={() => onSignupIntentChange('customer')}
               className={`pressable rounded-xl border p-3 text-left ${
-                signupIntent === 'student'
+                signupIntent === 'customer'
                   ? 'border-[#7356ed] bg-[#f4f1ff] text-[#0b2230]'
                   : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
               }`}
             >
               <div className="text-xs font-bold text-[#0b2230]">Send packages</div>
-              <div className="mt-0.5 text-[11px] text-slate-600">Student user account</div>
+              <div className="mt-0.5 text-[11px] text-slate-600">Sender account</div>
             </button>
             <button
               type="button"
@@ -174,7 +174,7 @@ export function AuthForm({
               }`}
             >
               <div className="text-xs font-bold text-[#0b2230]">Deliver &amp; earn</div>
-              <div className="mt-0.5 text-[11px] text-slate-600">Apply as TTU courier</div>
+              <div className="mt-0.5 text-[11px] text-slate-600">Apply as courier</div>
             </button>
           </div>
         )}
@@ -217,7 +217,7 @@ export function AuthForm({
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               placeholder={
-                isSplitAppearance ? 'Your university email or phone' : '+233241234567 or ama@ttu.edu.gh'
+                isSplitAppearance ? 'Your email or phone' : '+233241234567 or ama@example.com'
               }
               className={inputClass}
             />
@@ -253,7 +253,7 @@ export function AuthForm({
                 isSplitAppearance ? 'auth-form__label' : ''
               }`}
             >
-              University email
+              Email address
             </label>
             <input
               id="auth-email"
@@ -263,7 +263,7 @@ export function AuthForm({
               autoCapitalize="none"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="ama@ttu.edu.gh"
+              placeholder="ama@example.com"
               className={inputClass}
             />
           </div>
@@ -352,7 +352,7 @@ export function AuthForm({
               : mode === 'register'
                 ? signupIntent === 'courier'
                   ? 'Continue to courier KYC'
-                  : 'Create student account'
+                  : 'Create account'
                 : 'Continue as guest'}
         </button>
       </form>
@@ -381,7 +381,7 @@ export function AuthForm({
               <span>Continue with Apple</span>
             </button>
           </div>
-          <p>Provider sign-in isn't set up yet. Use your campus email or phone for now.</p>
+          <p>Provider sign-in isn't set up yet. Use your email or phone for now.</p>
         </div>
       )}
 

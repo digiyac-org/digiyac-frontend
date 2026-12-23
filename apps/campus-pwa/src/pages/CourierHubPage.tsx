@@ -74,7 +74,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
   const [error, setError] = useState<string | null>(null);
 
   // KYC form state
-  const [matricNumber, setMatricNumber] = useState('');
+  const [nationalIdNumber, setNationalIdNumber] = useState('');
   const [bankCode, setBankCode] = useState('MTN');
   const [accountNumber, setAccountNumber] = useState('');
   const [idDocumentUrl, setIdDocumentUrl] = useState('');
@@ -279,7 +279,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
     e.preventDefault();
     if (!session) return;
     if (!idDocumentUrl.trim() || !liveSelfieUrl.trim()) {
-      setError('Please upload both your TTU Student ID card photo and a live selfie.');
+      setError('Please upload both your Ghana Card / National ID photo and a live selfie.');
       return;
     }
     setKycSubmitting(true);
@@ -287,7 +287,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
     try {
       const res = await api.runners.submitKyc({
         universityId: session.user.universityId ?? DEFAULT_UNIVERSITY_ID,
-        matricNumber,
+        nationalIdNumber,
         bankCode,
         accountNumber,
         idDocumentUrl,
@@ -323,7 +323,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
       <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center sm:p-8">
         <h1 className="font-display text-2xl font-extrabold text-[#0b2230]">Deliver &amp; earn at TTU</h1>
         <p className="mt-2 text-sm text-slate-600">
-          Keep 80% of every campus delivery fee. Create a student account and complete quick courier KYC to get started.
+          Keep 80% of every delivery fee. Create an account and complete quick courier KYC to get started.
         </p>
         <div className="mt-6 flex flex-col gap-3">
           <Link
@@ -374,32 +374,32 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
           )}
           </div>
           <h1 className="font-display courier-application__title">
-            {resubmitting ? 'Update your courier application' : 'Apply as a TTU courier'}
+            {resubmitting ? 'Update your courier application' : 'Apply as a DIGIYAC courier'}
           </h1>
           <p className="courier-application__intro-copy">
             {resubmitting
-              ? 'Update your student ID, payout details, or photos and resubmit for review.'
-              : 'Help your campus community get where it needs to go. Submit your details once to unlock the courier workspace and keep 80% per delivery.'}
+              ? 'Update your National ID, payout details, or photos and resubmit for review.'
+              : 'Deliver packages across Takoradi and beyond. Submit your details once to unlock the courier workspace and keep 80% per delivery.'}
           </p>
           <div className="courier-application__benefits">
             <div>
               <span aria-hidden="true">01</span>
               <p>
                 <strong>One-time verification</strong>
-                <small>We’ll review your student ID and selfie.</small>
+                <small>We’ll review your Ghana Card / National ID and selfie.</small>
               </p>
             </div>
             <div>
               <span aria-hidden="true">02</span>
               <p>
                 <strong>Keep 80% per delivery</strong>
-                <small>Earn while helping students around TTU.</small>
+                <small>Earn while delivering across Takoradi, Ghana.</small>
               </p>
             </div>
           </div>
           <div className="courier-application__art">
             <img src="/images/hero.jpg" alt="" />
-            <span>Campus deliveries, made simple.</span>
+            <span>Local deliveries, made simple.</span>
           </div>
         </aside>
 
@@ -407,7 +407,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
           <div className="courier-application__form-heading">
             <span>APPLICATION FORM</span>
             <h2>Your courier details</h2>
-            <p>Have your student ID, payout details, and two photos ready.</p>
+            <p>Have your Ghana Card / National ID, payout details, and two photos ready.</p>
           </div>
 
           {error && (
@@ -418,7 +418,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
 
         <form onSubmit={handleSubmitKyc} className="courier-application__form">
           <div>
-            <div className="mb-1.5 text-xs font-semibold text-[#0b2230]">How will you deliver on campus?</div>
+            <div className="mb-1.5 text-xs font-semibold text-[#0b2230]">How will you deliver?</div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {(['FOOT', 'BICYCLE', 'SCOOTER', 'BIKE'] as const).map((mode) => (
                 <button
@@ -438,15 +438,15 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
           </div>
 
           <div>
-            <label htmlFor="kyc-matric" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
-              TTU Student ID / Index Number
+            <label htmlFor="kyc-national-id" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
+              Ghana Card / National ID Number
             </label>
             <input
-              id="kyc-matric"
+              id="kyc-national-id"
               required
-              value={matricNumber}
-              onChange={(e) => setMatricNumber(e.target.value)}
-              placeholder="e.g. 0721000123"
+              value={nationalIdNumber}
+              onChange={(e) => setNationalIdNumber(e.target.value)}
+              placeholder="e.g. GHA-123456789-0"
               className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm text-[#0b2230] placeholder:text-slate-500 outline-none focus:border-[#7356ed] focus:bg-white"
             />
           </div>
@@ -483,7 +483,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
 
           <div>
             <label htmlFor="kyc-id-file" className="mb-1.5 block text-xs font-semibold text-[#0b2230]">
-              Student ID card photo
+              Ghana Card / ID photo
             </label>
             <input
               id="kyc-id-file"
@@ -500,12 +500,12 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
               <div className="courier-application__upload-preview flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
                 <img
                   src={idDocumentUrl}
-                  alt="Student ID preview"
+                  alt="Ghana Card / ID preview"
                   className="h-14 w-20 shrink-0 rounded-lg border border-slate-200 object-cover"
                 />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-semibold text-[#0b2230]">
-                    {idFileName || 'Student ID uploaded'}
+                    {idFileName || 'ID photo uploaded'}
                   </div>
                   <div className="mt-1 flex gap-3 text-[11px] font-semibold">
                     <label htmlFor="kyc-id-file" className="cursor-pointer text-[#4c35c8] hover:underline">
@@ -529,7 +529,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                 htmlFor="kyc-id-file"
                 className="courier-application__upload pressable flex min-h-14 cursor-pointer items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-3 text-xs font-semibold text-slate-600 transition-colors hover:bg-white"
               >
-                <span>Choose Student ID photo from device</span>
+                <span>Choose Ghana Card / ID photo from device</span>
                 <span className="courier-application__upload-action rounded-full bg-[#7356ed] px-3 py-1 text-[11px] font-bold text-[#0b2230]">
                   Upload
                 </span>
@@ -630,7 +630,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
             <h1 className="font-display text-xl font-extrabold text-[#0b2230]">Courier application status</h1>
             <p className="mt-1 text-sm text-slate-600">
               {kyc.kycStatus === 'PENDING_APPROVAL'
-                ? 'Your TTU student credentials are under review. Your courier workspace unlocks as soon as an admin approves your KYC.'
+                ? 'Your verification credentials are under review. Your courier workspace unlocks as soon as an admin approves your KYC.'
                 : 'Your courier profile is not currently active for deliveries. Contact TTU campus support for details.'}
             </p>
           </div>
@@ -639,8 +639,8 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
 
         <div className="space-y-2 border-t border-slate-100 pt-4 text-xs text-slate-600">
           <div className="flex justify-between">
-            <span>Student ID</span>
-            <span className="font-semibold text-[#0b2230]">{kyc.matricNumber}</span>
+            <span>National ID</span>
+            <span className="font-semibold text-[#0b2230]">{kyc.nationalIdNumber}</span>
           </div>
           <div className="flex justify-between">
             <span>Transport mode</span>
@@ -653,7 +653,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
             <button
               type="button"
               onClick={() => {
-                setMatricNumber(kyc.matricNumber);
+                setNationalIdNumber(kyc.nationalIdNumber);
                 setTransportMode(kyc.transportMode);
                 setResubmitting(true);
               }}
@@ -732,7 +732,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
             <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
               <div className="min-w-0">
                 <div className="truncate text-xs font-semibold text-[var(--ink)]">
-                  {kyc.matricNumber} · {kyc.transportMode}
+                  {kyc.nationalIdNumber} · {kyc.transportMode}
                 </div>
                 <div className="text-[11px] text-[var(--ink-muted)] tabular-nums">
                   Tier {kyc.trustTier} · Rating {kyc.ratingAvg}

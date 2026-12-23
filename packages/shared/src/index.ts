@@ -1,6 +1,6 @@
 export { applyTheme, getStoredTheme, initializeTheme, updateTheme, type ThemeMode } from './theme';
 
-export type UserRole = 'STUDENT' | 'RUNNER' | 'ADMIN' | 'SUPER_ADMIN';
+export type UserRole = 'CUSTOMER' | 'RUNNER' | 'ADMIN' | 'SUPER_ADMIN';
 
 export type AccountTier = 'LIGHT' | 'STANDARD';
 
@@ -85,7 +85,7 @@ export interface AuthTokenResponse {
   user: UserSummary;
 }
 
-export interface RegisterStudentRequest {
+export interface RegisterUserRequest {
   fullName: string;
   phone: string;
   email: string;
@@ -106,7 +106,7 @@ export interface GuestCheckoutRequest {
 
 export interface SubmitRunnerKycRequest {
   universityId: string;
-  matricNumber: string;
+  nationalIdNumber: string;
   bankCode: string;
   accountNumber: string;
   idDocumentUrl: string;
@@ -118,7 +118,7 @@ export interface SubmitRunnerKycRequest {
 export interface RunnerKycResponse {
   userId: string;
   universityId: string;
-  matricNumber: string;
+  nationalIdNumber: string;
   transportMode: TransportMode;
   kycStatus: RunnerKycStatus;
   trustTier: number;
@@ -132,7 +132,7 @@ export interface AdminRunnerKycView {
   fullName: string;
   phone: string;
   email: string | null;
-  matricNumber: string;
+  nationalIdNumber: string;
   transportMode: TransportMode;
   idDocumentUrl: string;
   liveSelfieUrl: string;
@@ -465,7 +465,7 @@ export const api = {
     ping: () => fetchApi<{ service: string; status: string }>('/api/v1/system/ping'),
   },
   auth: {
-    register: (body: RegisterStudentRequest) =>
+    register: (body: RegisterUserRequest) =>
       fetchApi<AuthTokenResponse>('/api/v1/auth/register', { method: 'POST', body: JSON.stringify(body) }),
     login: (body: LoginRequest) =>
       fetchApi<AuthTokenResponse>('/api/v1/auth/login', { method: 'POST', body: JSON.stringify(body) }),
