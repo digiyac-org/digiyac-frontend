@@ -10,6 +10,41 @@ export type TransportMode = 'FOOT' | 'BICYCLE' | 'SCOOTER' | 'BIKE';
 
 export type PaymentMode = 'ESCROW' | 'PAY_ON_DELIVERY';
 
+export type FulfillmentMode = 'ON_DEMAND' | 'CORRIDOR_TRIP';
+
+export type ParcelSize = 'ENVELOPE' | 'SMALL_BOX' | 'MEDIUM_BAG';
+
+export type TravelerTripStatus = 'OPEN' | 'FULL' | 'DEPARTED' | 'COMPLETED' | 'CANCELLED';
+
+export const GHANA_CORRIDOR_CITIES = ['Takoradi', 'Accra', 'Cape Coast', 'Kumasi', 'Tema', 'Tamale'] as const;
+
+export const PARCEL_SIZE_BANDS: Record<
+  ParcelSize,
+  { label: string; suggestedMinor: number; minMinor: number; maxMinor: number; hint: string }
+> = {
+  ENVELOPE: {
+    label: 'Envelope / Docs',
+    suggestedMinor: 2_500,
+    minMinor: 1_750,
+    maxMinor: 3_250,
+    hint: 'Keys, letters, contracts',
+  },
+  SMALL_BOX: {
+    label: 'Small Box',
+    suggestedMinor: 4_000,
+    minMinor: 2_800,
+    maxMinor: 5_200,
+    hint: 'Shoes, charger, small parcel',
+  },
+  MEDIUM_BAG: {
+    label: 'Medium Bag',
+    suggestedMinor: 6_000,
+    minMinor: 4_200,
+    maxMinor: 7_800,
+    hint: 'Backpack-sized parcel',
+  },
+};
+
 export type OrderStatus =
   | 'AWAITING_PAYMENT'
   | 'SEARCHING_RUNNER'
@@ -323,6 +358,47 @@ export interface DispatchOfferResponse {
   expiresAt: string;
 }
 
+export interface TravelerTripResponse {
+  id: string;
+  travelerUserId: string;
+  travelerName: string;
+  universityId: string;
+  originCity: string;
+  destinationCity: string;
+  meetingPoint: string;
+  dropoffPoint: string;
+  departureAt: string;
+  maxParcelSize: ParcelSize;
+  totalSlots: number;
+  availableSlots: number;
+  askingFeeMinor: number;
+  currency: string;
+  transportNote: string | null;
+  status: TravelerTripStatus;
+  createdAt: string;
+}
+
+export interface CreateTravelerTripRequest {
+  universityId: string;
+  originCity: string;
+  destinationCity: string;
+  meetingPoint: string;
+  dropoffPoint: string;
+  departureAt: string;
+  maxParcelSize: ParcelSize;
+  totalSlots: number;
+  askingFeeMinor: number;
+  transportNote?: string;
+}
+
+export interface BookCorridorTripRequest {
+  receiverName: string;
+  receiverPhone: string;
+  packageDescription: string;
+  parcelSize: ParcelSize;
+  prohibitedItemsConfirmed: boolean;
+}
+
 const SESSION_STORAGE_KEY = 'digiyac.auth.session.v1';
 const SESSION_EVENT = 'digiyac:session';
 
@@ -594,5 +670,29 @@ export const api = {
     myOffers: () => fetchApi<DispatchOfferResponse[]>('/api/v1/dispatch/offers/my', { skipSessionClearOn401: true }),
     declineOffer: (offerId: string) =>
       fetchApi<null>(`/api/v1/dispatch/offers/${encodeURIComponent(offerId)}/decline`, { method: 'POST' }),
+  },
+  corridor: {
+    listTrips: (originCity?: string, destinationCity?: string) => {
+      const params = new URLSearchParams();
+      if (originCity?.trim()) params.set('originCity', originCity.trim());
+      if (destinationCity?.trim()) params.set('destinationCity', destinationCity.trim());
+      const qs = params.toString();
+      return fetchApi<TravelerTripResponse[]>(`/api/v1/corridor/trips${qs ? `?${qs}` : ''}`);
+    },
+    myTrips: () => fetchApi<TravelerTripResponse[]>('/api/v1/corridor/trips/my'),
+    createTrip: (body: CreateTravelerTripRequest) =>
+      fetchApi<TravelerTripResponse>('/api/v1/corridor/trips', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    bookTrip: (tripId: string, body: BookCorridorTripRequest) =>
+      fetchApi<OrderCreatedResponse>(`/api/v1/corridor/trips/${encodeURIComponent(tripId)}/book`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    cancelTrip: (tripId: string) =>
+      fetchApi<TravelerTripResponse>(`/api/v1/corridor/trips/${encodeURIComponent(tripId)}/cancel`, {
+        method: 'POST',
+      }),
   },
 };

@@ -17,6 +17,7 @@ import {
   type WalletTransactionResponse,
 } from '@digiyac/shared';
 import { KycStatusBadge, OrderStatusBadge } from '../components/StatusBadge';
+import { TravelerTripsCard } from '../components/TravelerTripsCard';
 import { useSession } from '../hooks/useSession';
 
 interface CourierHubPageProps {
@@ -836,6 +837,10 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                 </div>
               )}
             </div>
+          )}
+
+          {kyc?.kycStatus === 'APPROVED' && (
+            <TravelerTripsCard universityId={session.user.universityId} />
           )}
 
           {kyc?.kycStatus === 'APPROVED' && (

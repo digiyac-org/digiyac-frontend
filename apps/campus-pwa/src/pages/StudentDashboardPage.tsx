@@ -12,6 +12,7 @@ import {
   type WalletSummaryResponse,
 } from '@digiyac/shared';
 import { CampusMap } from '../components/CampusMap';
+import { InterCityCorridorSection } from '../components/InterCityCorridorSection';
 import { LocationSearchInput, type SelectedLocation } from '../components/LocationSearchInput';
 import { OrderStatusBadge } from '../components/StatusBadge';
 import { useSession } from '../hooks/useSession';
@@ -865,6 +866,8 @@ export function StudentDashboardPage() {
           </div>
         )}
       </section>
+
+      <InterCityCorridorSection onBooked={() => void loadDashboard(true)} />
 
       {/* Quiet Role-Aware Strip */}
       <section className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-6 text-xs text-slate-600">
