@@ -1,29 +1,29 @@
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #101b33;
-  --surface: #172640;
-  --surface-2: #1e304a;
-  --surface-3: #263951;
-  --border: #354761;
+  --bg: #090b10;
+  --surface: #11151f;
+  --surface-2: #181e2c;
+  --surface-3: #202738;
+  --border: #242c3e;
   --ink: #f1f5f9;
   --ink-secondary: #cbd5e1;
   --ink-muted: #94a3b8;
-  --cta-bg: #7c63f2;
-  --cta-hover: #6a4fe8;
+  --cta-bg: #7356ed;
+  --cta-hover: #6449e6;
   --cta-ink: #ffffff;
-  --accent: #b2a1ff;
-  --accent-hover: #9984ff;
-  --accent-tint: #2b2754;
-  --brand: #7c63f2;
-  --brand-hover: #6a4fe8;
-  --brand-tint: #2b2754;
-  --brand-ink: #cfc4ff;
+  --accent: #a996ff;
+  --accent-hover: #8d79f4;
+  --accent-tint: #231d42;
+  --brand: #7356ed;
+  --brand-hover: #6449e6;
+  --brand-tint: #231d42;
+  --brand-ink: #c8beff;
   --ok: #6ee7b7;
-  --ok-tint: #153632;
+  --ok-tint: #112d25;
   --warn: #fcd38d;
-  --warn-tint: #3b2d1b;
+  --warn-tint: #332614;
   --danger: #fca5a5;
-  --danger-tint: #3f222c;
+  --danger-tint: #381e25;
 }
 
 html[data-theme="dark"],
@@ -36,8 +36,12 @@ html[data-theme="dark"] [class~="bg-white"] {
   background-color: var(--surface);
 }
 
+html[data-theme="dark"] [class~="min-h-dvh"][class~="bg-white"] {
+  background-color: var(--bg);
+}
+
 html[data-theme="dark"] [class*="bg-white/"] {
-  background-color: rgb(23 38 64 / 92%);
+  background-color: rgb(17 21 31 / 88%);
 }
 
 html[data-theme="dark"] [class~="bg-slate-50"],
@@ -110,7 +114,7 @@ html[data-theme="dark"] [class~="hover:bg-white"]:hover {
 }
 
 html[data-theme="dark"] [class~="hover:border-slate-300"]:hover {
-  border-color: #4b658c;
+  border-color: #364159;
 }
 
 html[data-theme="dark"] [class~="hover:text-[#0b2230]"]:hover {
@@ -121,9 +125,9 @@ html[data-theme="dark"] [class~="text-[#4c35c8]"] {
   color: var(--brand-ink);
 }
 
-html[data-theme="dark"] [class~="bg-white"][class~="text-[#0b2230]"] {
-  background-color: var(--surface-2);
-  color: var(--ink);
+html[data-theme="dark"] .dark-media-frame {
+  border: 1px solid var(--border);
+  filter: brightness(0.94);
 }
 
 [class~="bg-[#7356ed]"][class~="text-[#0b2230]"],

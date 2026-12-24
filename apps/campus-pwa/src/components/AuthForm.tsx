@@ -18,6 +18,7 @@ interface AuthFormProps {
 }
 
 type WizardStep = 1 | 2 | 3 | 4 | 5;
+type LoginStep = 1 | 2;
 type RegisteredSession = NonNullable<Awaited<ReturnType<typeof api.auth.register>>['data']>;
 
 const INPUT_CLASS =
@@ -48,6 +49,7 @@ export function AuthForm({
   const isFocusedAppearance = appearance === 'focused';
   const inputClass = `${INPUT_CLASS} ${isSplitAppearance ? 'auth-form__input' : 'focus:bg-white'}`;
   const [wizardStep, setWizardStep] = useState<WizardStep>(1);
+  const [loginStep, setLoginStep] = useState<LoginStep>(1);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [fullName, setFullName] = useState('');
@@ -101,7 +103,18 @@ export function AuthForm({
   function switchMode(next: AuthMode) {
     setError(null);
     setShowPassword(false);
+    setLoginStep(1);
     onModeChange(next);
+  }
+
+  function handleLoginIdentifierSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!identifier.trim()) {
+      setError('Please enter your email or WhatsApp phone number.');
+      return;
+    }
+    setError(null);
+    setLoginStep(2);
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -645,6 +658,273 @@ export function AuthForm({
         )}
 
         <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} />
+      </div>
+    );
+  }
+
+  if (isFocusedAppearance && mode === 'login') {
+    return (
+      <div className="login-flow">
+        {loginStep === 1 ? (
+          <div key="login-step-1" className="login-step">
+            <h1 id={headingId} className="login-title font-display">
+              Log in to DIGIYAC
+            </h1>
+
+            <form onSubmit={handleLoginIdentifierSubmit} className="login-form">
+              <div className="login-field">
+                <label htmlFor="auth-identifier" className="sr-only">
+                  Email or WhatsApp phone
+                </label>
+                <div className="login-input-wrap">
+                  <span className="login-input-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                      <path
+                        d="M20 21a8 8 0 0 0-16 0"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                      />
+                      <circle cx="12" cy="8" r="4" stroke="currentColor" strokeWidth="1.8" />
+                    </svg>
+                  </span>
+                  <input
+                    id="auth-identifier"
+                    type="text"
+                    required
+                    autoFocus
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    value={identifier}
+                    onChange={(e) => {
+                      setIdentifier(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder="Email or WhatsApp phone"
+                    className="login-input login-input--with-icon"
+                  />
+                </div>
+              </div>
+
+              {error && (
+                <div role="alert" className="login-error">
+                  {error}
+                </div>
+              )}
+
+              <button type="submit" className="login-btn-primary">
+                Continue
+              </button>
+            </form>
+
+            <div className="login-divider" aria-hidden="true">
+              <span />
+              <span className="login-divider__text">or</span>
+              <span />
+            </div>
+
+            <div className="login-social" aria-label="Social sign-in options">
+              <button
+                type="button"
+                disabled
+                title="Social sign-in is coming soon"
+                className="login-social__btn"
+              >
+                <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z" />
+                  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.87c-.58 2.96-2.27 5.48-4.79 7.18l7.73 6C44.31 37.85 46.98 31.7 46.98 24.55Z" />
+                  <path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.88.93 7.55 2.56 10.78l7.97-6.19Z" />
+                  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.73-6c-2.14 1.44-4.89 2.3-8.17 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z" />
+                </svg>
+                <span>Continue with Google</span>
+              </button>
+              <button
+                type="button"
+                disabled
+                title="Social sign-in is coming soon"
+                className="login-social__btn"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M16.37 12.26c.02 2.15 1.89 2.87 1.91 2.88-.02.05-.3 1.03-.99 2.04-.6.88-1.22 1.75-2.2 1.77-.96.02-1.27-.57-2.37-.57s-1.45.55-2.36.59c-.94.04-1.65-.95-2.26-1.82-1.24-1.78-2.19-5.02-.91-7.21.64-1.09 1.79-1.78 3.04-1.8.95-.02 1.85.64 2.43.64.58 0 1.67-.79 2.82-.67.48.02 1.83.19 2.7 1.47-.07.04-1.61.94-1.6 2.68ZM14.52 5.5c.5-.6.84-1.44.75-2.28-.72.03-1.6.48-2.12 1.08-.47.54-.88 1.4-.77 2.22.81.06 1.64-.41 2.14-1.02Z" />
+                </svg>
+                <span>Continue with Apple</span>
+              </button>
+            </div>
+            <p className="login-social__note">Social sign-in is coming soon.</p>
+
+            <div className="login-card__footer">
+              <p className="login-card__signup-prompt">Don&apos;t have a DIGIYAC account?</p>
+              <button
+                type="button"
+                className="login-btn-outline"
+                onClick={() => switchMode('register')}
+              >
+                Sign up
+              </button>
+              <p className="login-card__guest-row">
+                Sending one parcel?{' '}
+                <button
+                  type="button"
+                  className="login-text-link"
+                  onClick={() => switchMode('guest')}
+                >
+                  Continue as guest
+                </button>
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div key="login-step-2" className="login-step">
+            <h1 id={headingId} className="login-title font-display">
+              Welcome back
+            </h1>
+
+            <div className="login-id-pill">
+              <span className="login-id-pill__value" title={identifier.trim()}>
+                {identifier.trim()}
+              </span>
+              <button
+                type="button"
+                className="login-id-pill__change"
+                onClick={() => {
+                  setError(null);
+                  setShowPassword(false);
+                  setLoginStep(1);
+                }}
+              >
+                Change
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="login-form">
+              <div className="login-field">
+                <label htmlFor="auth-password" className="login-label">
+                  Password
+                </label>
+                <div className="relative">
+                  <input
+                    id="auth-password"
+                    required
+                    autoFocus
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="login-input login-input--password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    className="login-eye"
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path
+                        d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"
+                        stroke="currentColor"
+                        strokeWidth="1.7"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <circle cx="12" cy="12" r="2.5" stroke="currentColor" strokeWidth="1.7" />
+                      {showPassword && (
+                        <path
+                          d="m4 4 16 16"
+                          stroke="currentColor"
+                          strokeWidth="1.7"
+                          strokeLinecap="round"
+                        />
+                      )}
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <div role="alert" className="login-error">
+                  {error}
+                </div>
+              )}
+
+              <button type="submit" disabled={busy} className="login-btn-primary">
+                {busy ? 'Logging in...' : 'Log in'}
+              </button>
+            </form>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (isFocusedAppearance && mode === 'guest') {
+    return (
+      <div className="login-flow login-step">
+        <h1 id={headingId} className="login-title font-display">
+          Quick guest pass
+        </h1>
+        <p className="login-subtitle">
+          Send a parcel right away using your WhatsApp number.
+        </p>
+
+        <form onSubmit={handleSubmit} className="login-form">
+          <div className="login-field">
+            <label htmlFor="auth-fullname" className="login-label">
+              Full name
+            </label>
+            <input
+              id="auth-fullname"
+              required
+              autoFocus
+              autoComplete="name"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="Ama Mensah"
+              className="login-input"
+            />
+          </div>
+
+          <div className="login-field">
+            <label htmlFor="auth-phone" className="login-label">
+              WhatsApp phone
+            </label>
+            <input
+              id="auth-phone"
+              required
+              type="tel"
+              autoComplete="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+233241234567"
+              className="login-input"
+            />
+          </div>
+
+          {error && (
+            <div role="alert" className="login-error">
+              {error}
+            </div>
+          )}
+
+          <button type="submit" disabled={busy} className="login-btn-primary">
+            {busy ? 'Continuing...' : 'Continue as guest'}
+          </button>
+        </form>
+
+        <div className="login-guest-back-wrap">
+          <button
+            type="button"
+            className="login-back-link"
+            onClick={() => switchMode('login')}
+          >
+            <span className="login-back-link__arrow" aria-hidden="true">
+              ←
+            </span>
+            <span>Back to log in</span>
+          </button>
+        </div>
       </div>
     );
   }

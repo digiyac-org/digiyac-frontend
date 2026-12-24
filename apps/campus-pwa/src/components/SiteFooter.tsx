@@ -94,13 +94,9 @@ export function SiteFooter() {
               <BrandLogo />
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-[var(--ink-muted)]">
-              Fast, peer-to-peer local package delivery in Takoradi, Ghana with verified couriers,
-              live route tracking, escrow-protected fees, and 4-digit OTP handoffs.
+              Fast, peer-to-peer package delivery across Ghana with verified couriers, live route
+              tracking, escrow-protected fees, and 4-digit OTP handoffs.
             </p>
-            <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1 text-[11px] font-semibold text-[var(--ink-muted)]">
-              <span className="h-2 w-2 rounded-full bg-[var(--ok)]" aria-hidden="true" />
-              <span>Takoradi, Ghana · Currency: GHS (₵)</span>
-            </div>
 
             <div className="mt-5 flex flex-wrap items-center gap-2.5" aria-label="Social media links">
               {SOCIAL_LINKS.map((item) => (

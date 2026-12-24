@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { getStoredSession } from '@digiyac/shared';
 import { AuthForm, type AuthMode, type SignupIntent } from '../components/AuthForm';
 import { BrandLogo } from '../components/BrandLogo';
-import { ThemeToggle } from '../components/ThemeToggle';
 import { useSession } from '../hooks/useSession';
 
 interface AuthPageProps {
@@ -224,76 +223,62 @@ export function AuthPage({ initialMode }: AuthPageProps) {
   }
 
   return (
-    <div className="auth-page safe-x safe-top safe-bottom">
-      <main key={mode} className="auth-card">
-        <section className="auth-card__form" aria-label="Account access">
-          <div className="auth-card__topbar">
-            <Link to="/" aria-label="DIGIYAC home">
-              <BrandLogo />
-            </Link>
-            <div className="auth-card__topbar-actions">
-              <ThemeToggle />
-              <Link to="/" className="auth-card__home-link">
-                Back to home
-              </Link>
-            </div>
-          </div>
-
-          <div className="auth-card__form-content">
-            <AuthForm
-              mode={mode}
-              signupIntent={signupIntent}
-              onSignupIntentChange={handleIntentChange}
-              onModeChange={handleModeChange}
-              appearance="split"
-              hideIntentToggle
-              onSuccess={(intent) => {
-                const role = getStoredSession()?.user.role;
-                if (explicitTarget) {
-                  navigate(explicitTarget, { replace: true });
-                } else if (intent === 'courier' || role === 'RUNNER') {
-                  navigate('/runner', { replace: true });
-                } else {
-                  navigate('/', { replace: true });
-                }
-              }}
+    <div className="login-shell safe-x safe-top safe-bottom">
+      <header className="signup-chooser__topbar">
+        <Link to="/" aria-label="DIGIYAC home">
+          <BrandLogo />
+        </Link>
+        <Link to="/" className="signup-chooser__home-btn pressable">
+          <svg
+            className="signup-chooser__home-arrow"
+            width="15"
+            height="15"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M10 3.5 5.5 8 10 12.5"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             />
-          </div>
+          </svg>
+          <span>Back to home</span>
+        </Link>
+      </header>
 
-          <p className="auth-card__footnote">Takoradi, Ghana · Fast local delivery · GHS</p>
-        </section>
-
-        <aside className="auth-card__art" aria-label="Local delivery made easy">
-          <div className="auth-card__art-copy">
-            <span className="auth-card__eyebrow">TAKORADI, CONNECTED</span>
-            <h2>Good things get there, together.</h2>
-            <p>
-              From documents to everyday parcels, send it across town with a verified local courier.
-            </p>
-          </div>
-          <div className="auth-card__image-wrap">
-            <img
-              src="/images/hero.jpg"
-              alt="A verified courier delivering a package, shown beside a map"
-              className="auth-card__image"
-            />
-            <div className="auth-card__trust-note">
-              <span className="auth-card__trust-icon" aria-hidden="true">
-                ✓
-              </span>
-              <span>
-                <strong>Built for Ghana</strong>
-                <small>Simple, safe, and close by</small>
-              </span>
-            </div>
-          </div>
-          <div className="auth-card__dots" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </div>
-        </aside>
+      <main className="login-shell__stage dash-enter">
+        <div key={mode} className="login-card">
+          <AuthForm
+            mode={mode}
+            signupIntent={signupIntent}
+            onSignupIntentChange={handleIntentChange}
+            onModeChange={handleModeChange}
+            appearance="focused"
+            hideIntentToggle
+            onSuccess={(intent) => {
+              const role = getStoredSession()?.user.role;
+              if (explicitTarget) {
+                navigate(explicitTarget, { replace: true });
+              } else if (intent === 'courier' || role === 'RUNNER') {
+                navigate('/runner', { replace: true });
+              } else {
+                navigate('/', { replace: true });
+              }
+            }}
+          />
+        </div>
       </main>
+
+      <footer className="login-shell__footer">
+        <span>© 2026 DIGIYAC</span>
+        <span aria-hidden="true">·</span>
+        <Link to="/privacy-policy">Privacy Policy</Link>
+        <span aria-hidden="true">·</span>
+        <Link to="/terms">Terms</Link>
+      </footer>
     </div>
   );
 }
