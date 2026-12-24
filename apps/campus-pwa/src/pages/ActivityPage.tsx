@@ -147,6 +147,14 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
                   >
                     Live tracker
                   </Link>
+                  {order.status !== 'CANCELLED' && order.status !== 'REFUNDED' && (
+                    <Link
+                      to={`/orders/${order.id}/chat`}
+                      className="pressable rounded-lg bg-[#1fb141] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#199a37]"
+                    >
+                      Order chat
+                    </Link>
+                  )}
                   {canCancel && (
                     <button
                       type="button"

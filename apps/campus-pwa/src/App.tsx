@@ -7,6 +7,7 @@ import { SiteFooter } from './components/SiteFooter';
 import { ThemeToggle } from './components/ThemeToggle';
 import { useSession } from './hooks/useSession';
 import { ActivityPage } from './pages/ActivityPage';
+import { OrderChatPage } from './pages/OrderChatPage';
 import { AuthPage } from './pages/AuthPage';
 import {
   AboutPage,
@@ -202,6 +203,7 @@ function AppShell() {
           <Route path="/" element={session ? <StudentDashboardPage /> : <HomePage />} />
           <Route path="/send" element={<SendPackagePage onRequireAuth={() => openAuth('login')} />} />
           <Route path="/orders" element={<ActivityPage onRequireAuth={() => openAuth('login')} />} />
+          <Route path="/orders/:orderId/chat" element={<OrderChatPage onRequireAuth={() => openAuth('login')} />} />
           <Route path="/d/:code" element={<TrackingPage />} />
           <Route path="/runner" element={<CourierHubPage onRequireAuth={() => openAuth('login')} />} />
           <Route path="/courier" element={<Navigate to="/runner" replace />} />
