@@ -312,6 +312,16 @@ export interface CampusLandmarkResponse {
   createdAt: string;
 }
 
+export interface CreateUniversityRequest {
+  name: string;
+  slug: string;
+  currency?: string;
+  baseFeeMinor?: number;
+  commissionBps?: number;
+  debtLimitMinor?: number;
+  surgeMultiplier?: number;
+}
+
 export interface UpdateUniversityPricingRequest {
   baseFeeMinor?: number;
   commissionBps?: number;
@@ -628,6 +638,11 @@ export const api = {
   campuses: {
     listActive: () => fetchApi<UniversityResponse[]>('/api/v1/campuses'),
     listAll: () => fetchApi<UniversityResponse[]>('/api/v1/campuses/all'),
+    create: (body: CreateUniversityRequest) =>
+      fetchApi<UniversityResponse>('/api/v1/campuses', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
     updatePricing: (universityId: string, body: UpdateUniversityPricingRequest) =>
       fetchApi<UniversityResponse>(`/api/v1/campuses/${encodeURIComponent(universityId)}/pricing`, {
         method: 'PATCH',

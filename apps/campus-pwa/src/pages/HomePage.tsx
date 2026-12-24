@@ -204,7 +204,7 @@ export function HomePage() {
             <img
               src="/images/hero.jpg"
               alt="Courier walking out of a mobile route map carrying a parcel"
-              className="mx-auto w-full max-w-lg object-contain lg:max-w-xl"
+              className="dark-media-frame mx-auto w-full max-w-lg rounded-[20px] object-contain lg:max-w-xl"
             />
           </div>
         </div>

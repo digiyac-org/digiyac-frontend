@@ -3,15 +3,47 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react
 import { api, clearStoredSession, saveStoredSession } from '@digiyac/shared';
 import { AuthSheet } from './components/AuthSheet';
 import { BrandLogo } from './components/BrandLogo';
+import { SiteFooter } from './components/SiteFooter';
 import { ThemeToggle } from './components/ThemeToggle';
 import { useSession } from './hooks/useSession';
 import { ActivityPage } from './pages/ActivityPage';
 import { AuthPage } from './pages/AuthPage';
+import {
+  AboutPage,
+  ContactPage,
+  FaqsPage,
+  HelpCenterPage,
+  ReportIssuePage,
+  ServicesPage,
+} from './pages/CompanyPages';
+import { IdentityVerificationPage, PaymentPolicyPage } from './pages/CompliancePages';
 import { CourierHubPage } from './pages/CourierHubPage';
 import { HomePage } from './pages/HomePage';
+import {
+  CookiePolicyPage,
+  PrivacyPolicyPage,
+  RefundPolicyPage,
+  TermsPage,
+} from './pages/LegalPages';
 import { SendPackagePage } from './pages/SendPackagePage';
 import { StudentDashboardPage } from './pages/StudentDashboardPage';
 import { TrackingPage } from './pages/TrackingPage';
+import { TrustCenterPage } from './pages/TrustCenterPage';
+
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    if (hash) {
+      const target = document.getElementById(hash.slice(1));
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth' });
+        return;
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [pathname, hash]);
+  return null;
+}
 
 function AppShell() {
   const location = useLocation();
@@ -173,35 +205,23 @@ function AppShell() {
           <Route path="/d/:code" element={<TrackingPage />} />
           <Route path="/runner" element={<CourierHubPage onRequireAuth={() => openAuth('login')} />} />
           <Route path="/courier" element={<Navigate to="/runner" replace />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/services" element={<ServicesPage />} />
+          <Route path="/contact" element={<ContactPage />} />
+          <Route path="/help" element={<HelpCenterPage />} />
+          <Route path="/faqs" element={<FaqsPage />} />
+          <Route path="/report-issue" element={<ReportIssuePage />} />
+          <Route path="/trust-center" element={<TrustCenterPage />} />
+          <Route path="/payment-policy" element={<PaymentPolicyPage />} />
+          <Route path="/identity-verification" element={<IdentityVerificationPage />} />
+          <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+          <Route path="/refund-policy" element={<RefundPolicyPage />} />
+          <Route path="/cookie-policy" element={<CookiePolicyPage />} />
         </Routes>
       </main>
 
-      {!session && (
-        <footer className="border-t border-slate-100 bg-white pt-10 pb-24 md:py-12">
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <BrandLogo />
-              <span className="text-xs text-slate-500">Takoradi, Ghana · Fast local package delivery</span>
-            </div>
-
-            <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-slate-500">
-              <Link to="/send" className="hover:text-[#0b2230]">
-                Send
-              </Link>
-              <Link to="/orders" className="hover:text-[#0b2230]">
-                Activity
-              </Link>
-              <Link to="/runner" className="hover:text-[#0b2230]">
-                Become a courier
-              </Link>
-              <a href="/#campus-radar" className="hover:text-[#0b2230]">
-                Live map
-              </a>
-              <span className="text-slate-500">© 2026 DIGIYAC · GHS</span>
-            </nav>
-          </div>
-        </footer>
-      )}
+      <SiteFooter />
 
       <nav
         aria-label="Mobile navigation"
@@ -248,6 +268,7 @@ function AppShell() {
 export function App() {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <AppShell />
     </BrowserRouter>
   );

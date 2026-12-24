@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /orders
+Disallow: /d/
+
+Sitemap: https://digiyac.com/sitemap.xml
