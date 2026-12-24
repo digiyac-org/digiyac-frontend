@@ -1130,16 +1130,35 @@ function AdminLayout() {
         {sidebarContent}
       </aside>
 
-      <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
-        <div className="mx-auto max-w-6xl">
-          <Routes>
-            <Route path="/" element={<OperationsRadarPage />} />
-            <Route path="/disputes" element={<OrderInspectorPage />} />
-            <Route path="/kyc" element={<CourierKycQueuePage />} />
-            <Route path="/campuses" element={<CampusesPricingPage />} />
-          </Routes>
-        </div>
-      </main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+          <div className="mx-auto max-w-6xl">
+            <Routes>
+              <Route path="/" element={<OperationsRadarPage />} />
+              <Route path="/disputes" element={<OrderInspectorPage />} />
+              <Route path="/kyc" element={<CourierKycQueuePage />} />
+              <Route path="/campuses" element={<CampusesPricingPage />} />
+            </Routes>
+          </div>
+        </main>
+
+        <footer className="border-t border-[var(--border)] bg-[var(--surface)] px-4 py-5 text-xs text-[var(--ink-muted)] sm:px-6 lg:px-8">
+          <div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-display font-extrabold text-[var(--ink)]">DIGIYAC Admin</span>
+              <span>© {new Date().getFullYear()} · Operations &amp; Ledger Console</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+              <a href="mailto:support@digiyac.com" className="hover:text-[var(--ink)]">
+                support@digiyac.com
+              </a>
+              <a href="mailto:privacy@digiyac.com" className="hover:text-[var(--ink)]">
+                privacy@digiyac.com
+              </a>
+            </div>
+          </div>
+        </footer>
+      </div>
     </div>
   );
 }
