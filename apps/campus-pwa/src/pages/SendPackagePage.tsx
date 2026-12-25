@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   api,
@@ -9,6 +9,7 @@ import {
   estimateDeliveryFeeMinor,
   formatMinorCurrency,
   type Coordinates,
+  type DeliveryOrderResponse,
   type OrderCreatedResponse,
   type PaymentMode,
 } from '@digiyac/shared';
@@ -60,8 +61,59 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdOrder, setCreatedOrder] = useState<OrderCreatedResponse | null>(null);
+  const [liveOrder, setLiveOrder] = useState<DeliveryOrderResponse | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [orderActionBusy, setOrderActionBusy] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
+  const pollSeqRef = useRef(0);
+
+  const liveOrderId = liveOrder?.id ?? null;
+  const liveOrderStatus = liveOrder?.status ?? null;
+
+  useEffect(() => {
+    if (!liveOrderId || (liveOrderStatus !== 'AWAITING_PAYMENT' && liveOrderStatus !== 'SEARCHING_RUNNER')) {
+      return;
+    }
+
+    let cancelled = false;
+    const poll = async () => {
+      const seq = ++pollSeqRef.current;
+      try {
+        const res = await api.deliveries.getById(liveOrderId);
+        if (!cancelled && seq === pollSeqRef.current && res.data) {
+          setLiveOrder(res.data);
+        }
+      } catch {
+        // ignore transient polling errors
+      }
+    };
+
+    const interval = window.setInterval(() => {
+      void poll();
+    }, 3_000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [liveOrderId, liveOrderStatus]);
+
+  useEffect(() => {
+    if (liveOrderStatus !== 'SEARCHING_RUNNER') {
+      setElapsedSec(0);
+      return;
+    }
+
+    setElapsedSec(0);
+    const interval = window.setInterval(() => {
+      setElapsedSec((prev) => prev + 1);
+    }, 1_000);
+
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, [liveOrderId, liveOrderStatus]);
 
   const meters = Math.round(distanceMeters(pickupPin, dropoffPin));
   const walkMinutes = Math.max(2, Math.round(meters / 75));
@@ -132,6 +184,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
       });
       if (res.data) {
         setCreatedOrder(res.data);
+        setLiveOrder(res.data.order);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create delivery');
@@ -161,8 +214,56 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
     }
   }
 
-  if (createdOrder) {
-    const { order, pickupCode, deliveryOtp } = createdOrder;
+  async function handlePayEscrow() {
+    if (!liveOrder) return;
+    pollSeqRef.current += 1;
+    setOrderActionBusy(true);
+    setError(null);
+    try {
+      const res = await api.deliveries.payEscrow(liveOrder.id);
+      if (res.data) {
+        pollSeqRef.current += 1;
+        setLiveOrder(res.data);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to confirm escrow payment');
+    } finally {
+      setOrderActionBusy(false);
+    }
+  }
+
+  async function handleCancelOrder() {
+    if (!liveOrder) return;
+    pollSeqRef.current += 1;
+    setOrderActionBusy(true);
+    setError(null);
+    try {
+      const res = await api.deliveries.cancel(liveOrder.id);
+      if (res.data) {
+        pollSeqRef.current += 1;
+        setLiveOrder(res.data);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to cancel request');
+    } finally {
+      setOrderActionBusy(false);
+    }
+  }
+
+  function resetToNewRequest() {
+    setCreatedOrder(null);
+    setLiveOrder(null);
+    setElapsedSec(0);
+    setError(null);
+    setReceiverName('');
+    setReceiverPhone('');
+    setPackageDescription('');
+  }
+
+  if (createdOrder && liveOrder) {
+    const order = liveOrder;
+    const { pickupCode, deliveryOtp } = createdOrder;
+    const elapsedFormatted = `${Math.floor(elapsedSec / 60)}:${String(elapsedSec % 60).padStart(2, '0')}`;
     const trackingUrl = `${window.location.origin}/d/${order.trackingCode}`;
     const whatsappText = encodeURIComponent(
       `Hi ${order.receiverName}, I sent you a parcel (${order.packageDescription}) on DIGIYAC from ${order.pickupLabel} to ${order.dropoffLabel}. Track it live: ${trackingUrl} | Your 4-digit delivery OTP: ${deliveryOtp}`,
@@ -172,6 +273,15 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
       ? `https://wa.me/${phoneDigits}?text=${whatsappText}`
       : `https://wa.me/?text=${whatsappText}`;
 
+    const assignedHeading =
+      order.status === 'DELIVERED'
+        ? 'Package Delivered'
+        : order.status === 'IN_TRANSIT'
+          ? 'Package in Transit'
+          : order.status === 'ARRIVED_PICKUP'
+            ? 'Courier at Pickup'
+            : 'Courier Assigned';
+
     return (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
         <div className="lg:col-span-7">
@@ -179,96 +289,280 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
             center={{ lat: order.dropoffLat, lng: order.dropoffLng }}
             pickupPin={{ lat: order.pickupLat, lng: order.pickupLng }}
             dropoffPin={{ lat: order.dropoffLat, lng: order.dropoffLng }}
+            pickupLabel={order.pickupLabel}
+            dropoffLabel={order.dropoffLabel}
             heightClass="h-56 sm:h-72 lg:h-[460px]"
           />
         </div>
 
         <div className="space-y-4 lg:col-span-5">
-          <div className="rounded-2xl bg-[var(--ok-tint)] p-5">
-            <div className="text-xs font-bold text-[var(--ok)]">Package Dispatched</div>
-            <h1 className="font-display mt-1 text-2xl font-extrabold text-[var(--ink)]">{order.trackingCode}</h1>
-            <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
-              {order.pickupLabel} to {order.dropoffLabel}. Keep these one-time 4-digit codes safe.
-            </p>
-          </div>
+          {error && (
+            <div
+              role="alert"
+              className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-tint)] px-3.5 py-2.5 text-xs font-semibold text-[var(--danger)]"
+            >
+              {error}
+            </div>
+          )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
-              <div className="text-xs font-medium text-[var(--ink-muted)]">Pickup Code</div>
-              <div className="font-display mt-1 text-3xl font-extrabold tracking-widest text-[var(--ink)] tabular-nums">
-                {pickupCode}
+          {order.status === 'AWAITING_PAYMENT' && (
+            <>
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                <div className="text-xs font-bold uppercase tracking-wider text-[var(--brand-ink)]">
+                  Escrow Payment Required
+                </div>
+                <h1 className="font-display mt-1 text-2xl font-extrabold text-[var(--ink)]">{order.trackingCode}</h1>
+                <p className="mt-2 text-sm text-[var(--ink-muted)]">
+                  Your payment is held safely in escrow and released only after the 4-digit delivery OTP is verified at
+                  drop-off. Nearby couriers will be notified as soon as payment is confirmed.
+                </p>
               </div>
-              <div className="mt-1 text-xs text-[var(--ink-muted)]">Give to courier</div>
-            </div>
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
-              <div className="text-xs font-medium text-[var(--ink-muted)]">Delivery OTP</div>
-              <div className="font-display mt-1 text-3xl font-extrabold tracking-widest text-[var(--brand)] tabular-nums">
-                {deliveryOtp}
-              </div>
-              <div className="mt-1 text-xs text-[var(--ink-muted)]">Share with {order.receiverName}</div>
-            </div>
-          </div>
 
-          <div className="space-y-2 rounded-2xl bg-[var(--surface)] p-4 text-sm text-[var(--ink-muted)]">
-            <div className="flex justify-between gap-3">
-              <span>Status</span>
-              <span className="font-semibold text-[var(--ink)]">{order.status}</span>
-            </div>
-            <div className="flex justify-between gap-3">
-              <span>Delivery Fee</span>
-              <span className="font-semibold text-[var(--ink)] tabular-nums">
-                {formatMinorCurrency(order.deliveryFeeMinor, order.currency)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-3 pt-1">
-              <span>Order Reference</span>
+              <div className="space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 text-sm text-[var(--ink-muted)]">
+                <div className="flex justify-between gap-3">
+                  <span>Route</span>
+                  <span className="text-right font-semibold text-[var(--ink)]">
+                    {order.pickupLabel} to {order.dropoffLabel}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <span>Recipient</span>
+                  <span className="font-semibold text-[var(--ink)]">{order.receiverName}</span>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <span>Escrow Fee</span>
+                  <span className="font-bold text-[var(--ink)] tabular-nums">
+                    {formatMinorCurrency(order.deliveryFeeMinor, order.currency)}
+                  </span>
+                </div>
+              </div>
+
               <button
                 type="button"
-                onClick={() => handleCopyOrderRef(order.id)}
-                className="pressable hover-surface rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1 text-xs font-semibold text-[var(--ink)]"
+                disabled={orderActionBusy}
+                onClick={() => void handlePayEscrow()}
+                className="pressable min-h-12 w-full rounded-full bg-[#7356ed] px-5 py-3 text-sm font-bold text-white tabular-nums hover:bg-[#5d43df] disabled:opacity-60"
               >
-                {copiedRef ? 'Reference copied' : 'Copy reference'}
+                {orderActionBusy
+                  ? 'Confirming escrow...'
+                  : `Pay ${formatMinorCurrency(order.deliveryFeeMinor, order.currency)} & find courier`}
               </button>
-            </div>
-          </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => handleCopyTrackingLink(order.trackingCode)}
-              className="pressable hover-surface min-h-11 rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 text-sm font-semibold text-[var(--ink)]"
-            >
-              {copiedLink ? 'Link copied' : 'Copy tracking link'}
-            </button>
-            <Link
-              to={`/d/${order.trackingCode}`}
-              className="pressable flex min-h-11 items-center justify-center rounded-full bg-[#7356ed] px-4 py-2.5 text-center text-sm font-bold text-[#0b2230] hover:bg-[#5d43df]"
-            >
-              Open live tracker
-            </Link>
-          </div>
+              <button
+                type="button"
+                disabled={orderActionBusy}
+                onClick={() => void handleCancelOrder()}
+                className="pressable hover-surface min-h-11 w-full rounded-full border border-[var(--border)] bg-[var(--bg)] py-2.5 text-sm font-semibold text-[var(--ink-muted)] disabled:opacity-60"
+              >
+                Cancel request
+              </button>
+            </>
+          )}
 
-          <a
-            href={whatsappHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="pressable flex min-h-11 w-full items-center justify-center rounded-full bg-[#eeeaff] px-4 py-2.5 text-sm font-bold text-[#0b2230] hover:bg-[#ddd6ff]"
-          >
-            Share OTP &amp; link on WhatsApp
-          </a>
+          {order.status === 'SEARCHING_RUNNER' && (
+            <>
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="relative flex h-2.5 w-2.5">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#7356ed] opacity-75 motion-reduce:animate-none" />
+                      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#7356ed]" />
+                    </span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-[var(--brand-ink)]">
+                      Live Dispatch
+                    </span>
+                  </div>
+                  <span className="rounded-full bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--ink)] tabular-nums">
+                    Searching for {elapsedFormatted}
+                  </span>
+                </div>
+                <h1 className="font-display mt-2 text-2xl font-extrabold text-[var(--ink)]">
+                  Finding a nearby courier...
+                </h1>
+                <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
+                  We&apos;re pinging verified couriers near your pickup point. Your pickup code will appear as soon as a
+                  courier accepts.
+                </p>
+              </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setCreatedOrder(null);
-              setReceiverName('');
-              setReceiverPhone('');
-              setPackageDescription('');
-            }}
-            className="pressable hover-surface min-h-11 w-full rounded-full border border-[var(--border)] py-2.5 text-sm font-semibold text-[var(--ink-muted)]"
-          >
-            Send another package
-          </button>
+              <div className="space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 text-sm text-[var(--ink-muted)]">
+                <div className="flex justify-between gap-3">
+                  <span>Tracking Code</span>
+                  <span className="font-bold text-[var(--ink)] tabular-nums">{order.trackingCode}</span>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <span>Route</span>
+                  <span className="text-right font-semibold text-[var(--ink)]">
+                    {order.pickupLabel} to {order.dropoffLabel}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <span>Delivery Fee</span>
+                  <span className="font-semibold text-[var(--ink)] tabular-nums">
+                    {formatMinorCurrency(order.deliveryFeeMinor, order.currency)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <Link
+                  to="/orders"
+                  className="pressable hover-surface flex min-h-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 text-sm font-semibold text-[var(--ink)]"
+                >
+                  View in Activity
+                </Link>
+                <button
+                  type="button"
+                  disabled={orderActionBusy}
+                  onClick={() => void handleCancelOrder()}
+                  className="pressable hover-surface min-h-11 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-semibold text-[var(--ink-muted)] disabled:opacity-60"
+                >
+                  {orderActionBusy ? 'Cancelling...' : 'Cancel request'}
+                </button>
+              </div>
+            </>
+          )}
+
+          {(order.status === 'CANCELLED' || order.status === 'REFUNDED') && (
+            <>
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                <div className="text-xs font-bold uppercase tracking-wider text-[var(--danger)]">
+                  {order.status === 'REFUNDED' ? 'Request Refunded' : 'Request Cancelled'}
+                </div>
+                <h1 className="font-display mt-1 text-2xl font-extrabold text-[var(--ink)]">Request cancelled</h1>
+                <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
+                  This delivery request ({order.trackingCode}) was cancelled or timed out with no available courier
+                  nearby. Any held escrow amount is returned automatically.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={resetToNewRequest}
+                className="pressable min-h-11 w-full rounded-full bg-[#7356ed] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#5d43df]"
+              >
+                Create new request
+              </button>
+            </>
+          )}
+
+          {order.status === 'DISPUTED' && (
+            <>
+              <div className="rounded-2xl border border-[var(--warn)]/30 bg-[var(--warn-tint)] p-5">
+                <div className="text-xs font-bold uppercase tracking-wider text-[var(--warn)]">Delivery Disputed</div>
+                <h1 className="font-display mt-1 text-2xl font-extrabold text-[var(--ink)]">{order.trackingCode}</h1>
+                <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
+                  This delivery is currently under review. Our support team will resolve the dispute and update your
+                  escrow status.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <Link
+                  to="/orders"
+                  className="pressable hover-surface flex min-h-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 text-sm font-semibold text-[var(--ink)]"
+                >
+                  View in Activity
+                </Link>
+                <button
+                  type="button"
+                  onClick={resetToNewRequest}
+                  className="pressable min-h-11 rounded-full bg-[#7356ed] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#5d43df]"
+                >
+                  Create new request
+                </button>
+              </div>
+            </>
+          )}
+
+          {order.status !== 'AWAITING_PAYMENT' &&
+            order.status !== 'SEARCHING_RUNNER' &&
+            order.status !== 'CANCELLED' &&
+            order.status !== 'REFUNDED' &&
+            order.status !== 'DISPUTED' && (
+              <>
+                <div className="rounded-2xl bg-[var(--ok-tint)] p-5">
+                  <div className="text-xs font-bold text-[var(--ok)]">{assignedHeading}</div>
+                  <h1 className="font-display mt-1 text-2xl font-extrabold text-[var(--ink)]">{order.trackingCode}</h1>
+                  <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
+                    {order.pickupLabel} to {order.dropoffLabel}. Keep these one-time 4-digit codes safe.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+                    <div className="text-xs font-medium text-[var(--ink-muted)]">Pickup Code</div>
+                    <div className="font-display mt-1 text-3xl font-extrabold tracking-widest text-[var(--ink)] tabular-nums">
+                      {pickupCode}
+                    </div>
+                    <div className="mt-1 text-xs text-[var(--ink-muted)]">Give to courier</div>
+                  </div>
+                  <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+                    <div className="text-xs font-medium text-[var(--ink-muted)]">Delivery OTP</div>
+                    <div className="font-display mt-1 text-3xl font-extrabold tracking-widest text-[var(--brand)] tabular-nums">
+                      {deliveryOtp}
+                    </div>
+                    <div className="mt-1 text-xs text-[var(--ink-muted)]">Share with {order.receiverName}</div>
+                  </div>
+                </div>
+
+                <div className="space-y-2 rounded-2xl bg-[var(--surface)] p-4 text-sm text-[var(--ink-muted)]">
+                  <div className="flex justify-between gap-3">
+                    <span>Status</span>
+                    <span className="font-semibold text-[var(--ink)]">{order.status}</span>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <span>Delivery Fee</span>
+                    <span className="font-semibold text-[var(--ink)] tabular-nums">
+                      {formatMinorCurrency(order.deliveryFeeMinor, order.currency)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <span>Order Reference</span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyOrderRef(order.id)}
+                      className="pressable hover-surface rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1 text-xs font-semibold text-[var(--ink)]"
+                    >
+                      {copiedRef ? 'Reference copied' : 'Copy reference'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyTrackingLink(order.trackingCode)}
+                    className="pressable hover-surface min-h-11 rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 text-sm font-semibold text-[var(--ink)]"
+                  >
+                    {copiedLink ? 'Link copied' : 'Copy tracking link'}
+                  </button>
+                  <Link
+                    to={`/d/${order.trackingCode}`}
+                    className="pressable flex min-h-11 items-center justify-center rounded-full bg-[#7356ed] px-4 py-2.5 text-center text-sm font-bold text-white hover:bg-[#5d43df]"
+                  >
+                    Open live tracker
+                  </Link>
+                </div>
+
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="pressable flex min-h-11 w-full items-center justify-center rounded-full bg-[#eeeaff] px-4 py-2.5 text-sm font-bold text-[#0b2230] hover:bg-[#ddd6ff]"
+                >
+                  Share OTP &amp; link on WhatsApp
+                </a>
+
+                <button
+                  type="button"
+                  onClick={resetToNewRequest}
+                  className="pressable hover-surface min-h-11 w-full rounded-full border border-[var(--border)] py-2.5 text-sm font-semibold text-[var(--ink-muted)]"
+                >
+                  Send another package
+                </button>
+              </>
+            )}
         </div>
       </div>
     );
