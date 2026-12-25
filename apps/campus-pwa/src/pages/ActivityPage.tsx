@@ -150,7 +150,7 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
                   {order.status !== 'CANCELLED' && order.status !== 'REFUNDED' && (
                     <Link
                       to={`/orders/${order.id}/chat`}
-                      className="pressable rounded-lg bg-[#1fb141] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#199a37]"
+                      className="pressable rounded-lg bg-[#7356ed] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#5d43df]"
                     >
                       Order chat
                     </Link>

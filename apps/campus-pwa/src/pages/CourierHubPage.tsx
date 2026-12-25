@@ -887,7 +887,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                     <div className="flex shrink-0 items-center gap-2">
                       <Link
                         to={`/orders/${order.id}/chat`}
-                        className="pressable rounded-full bg-[#1fb141] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#199a37]"
+                        className="pressable rounded-full bg-[#7356ed] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#5d43df]"
                       >
                         Chat
                       </Link>

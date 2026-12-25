@@ -398,7 +398,7 @@ export function StudentDashboardPage() {
               </Link>
               <Link
                 to={`/orders/${primaryActive.id}/chat`}
-                className="pressable inline-flex min-h-10 items-center rounded-full bg-[#1fb141] px-4 text-xs font-bold text-white hover:bg-[#199a37]"
+                className="pressable inline-flex min-h-10 items-center rounded-full bg-[#7356ed] px-4 text-xs font-bold text-white hover:bg-[#5d43df]"
               >
                 Chat with courier
               </Link>
