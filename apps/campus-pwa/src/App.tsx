@@ -32,6 +32,7 @@ import { StudentDashboardPage } from './pages/StudentDashboardPage';
 import { TrackingPage } from './pages/TrackingPage';
 import { TrustCenterPage } from './pages/TrustCenterPage';
 import { WalletPage } from './pages/WalletPage';
+import { PaymentCallbackPage } from './pages/PaymentCallbackPage';
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
@@ -232,6 +233,7 @@ function AppShell() {
           <Route path="/courier" element={<Navigate to="/runner" replace />} />
           <Route path="/checkout" element={<CheckoutPage onRequireAuth={() => openAuth('login')} />} />
           <Route path="/checkout/:orderRef" element={<CheckoutPage onRequireAuth={() => openAuth('login')} />} />
+          <Route path="/payment/callback" element={<PaymentCallbackPage />} />
           <Route path="/wallet" element={<WalletPage onRequireAuth={() => openAuth('login')} />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/services" element={<ServicesPage />} />

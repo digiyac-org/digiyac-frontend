@@ -20,6 +20,17 @@ export function TelecelCashBadge() {
   );
 }
 
+export function AtMoneyBadge() {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-flex h-9 w-12 shrink-0 items-center justify-center rounded-xl bg-[#003b8e] font-display text-[9px] font-black tracking-tight text-white shadow-xs sm:h-10 sm:w-14 sm:text-[10px]"
+    >
+      AT
+    </span>
+  );
+}
+
 export function CardBrandsBadge() {
   return (
     <span

@@ -147,6 +147,14 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
                   >
                     Live tracker
                   </Link>
+                  {order.paymentMode === 'ESCROW' && order.status === 'AWAITING_PAYMENT' && (
+                    <Link
+                      to={`/checkout/${order.id}`}
+                      className="pressable rounded-lg bg-[var(--ok)] px-3 py-1.5 text-xs font-bold text-[#101b33] hover:opacity-90"
+                    >
+                      Pay escrow
+                    </Link>
+                  )}
                   {order.status !== 'CANCELLED' && order.status !== 'REFUNDED' && (
                     <Link
                       to={`/orders/${order.id}/chat`}
