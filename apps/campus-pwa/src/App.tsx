@@ -9,6 +9,7 @@ import { useSession } from './hooks/useSession';
 import { ActivityPage } from './pages/ActivityPage';
 import { OrderChatPage } from './pages/OrderChatPage';
 import { AuthPage } from './pages/AuthPage';
+import { CheckoutPage } from './pages/CheckoutPage';
 import {
   AboutPage,
   ContactPage,
@@ -30,6 +31,7 @@ import { SendPackagePage } from './pages/SendPackagePage';
 import { StudentDashboardPage } from './pages/StudentDashboardPage';
 import { TrackingPage } from './pages/TrackingPage';
 import { TrustCenterPage } from './pages/TrustCenterPage';
+import { WalletPage } from './pages/WalletPage';
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
@@ -90,8 +92,11 @@ function AppShell() {
   const isSend = location.pathname.startsWith('/send');
   const isOrders = location.pathname.startsWith('/orders') || location.pathname.startsWith('/d/');
   const isCourier = location.pathname.startsWith('/runner') || location.pathname.startsWith('/courier');
+  const isWallet = location.pathname.startsWith('/wallet');
+  const isCheckout = location.pathname.startsWith('/checkout');
   const isCourierRole =
     session?.user.role === 'RUNNER' || session?.user.role === 'ADMIN' || session?.user.role === 'SUPER_ADMIN';
+  const mobileNavCols = session ? (isCourierRole ? 'grid-cols-5' : 'grid-cols-4') : 'grid-cols-3';
 
   if (isAuthRoute) {
     return (
@@ -103,15 +108,15 @@ function AppShell() {
   }
 
   return (
-    <div className="safe-x flex min-h-dvh flex-col bg-white text-[#0b2230]">
-      <header className="safe-top sticky top-0 z-30 border-b border-slate-100 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-6 px-5 sm:px-8">
-          <div className="flex items-center gap-10">
-            <Link to="/" aria-label="DIGIYAC home">
+    <div className="safe-x flex min-h-dvh flex-col overflow-x-clip bg-[var(--bg)] text-[var(--ink)]">
+      <header className="safe-top sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)]/92 backdrop-blur-md">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:gap-6 sm:px-8">
+          <div className="flex min-w-0 items-center gap-4 lg:gap-10">
+            <Link to="/" aria-label="DIGIYAC home" className="shrink-0">
               <BrandLogo />
             </Link>
 
-            <nav aria-label="Primary navigation" className="hidden items-center gap-7 md:flex">
+            <nav aria-label="Primary navigation" className="hidden items-center gap-5 md:flex lg:gap-7">
               {session && (
                 <Link
                   to="/"
@@ -135,6 +140,24 @@ function AppShell() {
               >
                 Activity
               </Link>
+              {session && (
+                <>
+                  <Link
+                    to="/wallet"
+                    className={`pressable py-1 text-sm ${isWallet ? 'font-bold text-[#0b2230]' : 'font-medium text-slate-500 hover:text-[#0b2230]'
+                      }`}
+                  >
+                    Wallet
+                  </Link>
+                  <Link
+                    to="/checkout"
+                    className={`pressable py-1 text-sm ${isCheckout ? 'font-bold text-[#0b2230]' : 'font-medium text-slate-500 hover:text-[#0b2230]'
+                      }`}
+                  >
+                    Checkout
+                  </Link>
+                </>
+              )}
               {isCourierRole ? (
                 <Link
                   to="/runner"
@@ -155,7 +178,7 @@ function AppShell() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             <ThemeToggle />
             {session ? (
               <>
@@ -165,7 +188,7 @@ function AppShell() {
                 <button
                   type="button"
                   onClick={clearStoredSession}
-                  className="pressable inline-flex min-h-10 items-center rounded-full bg-[#7356ed] px-4 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
+                  className="pressable inline-flex min-h-9 items-center whitespace-nowrap rounded-full bg-[#7356ed] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#5d43df] sm:min-h-10 sm:px-4 sm:py-2"
                 >
                   Log out
                 </button>
@@ -175,14 +198,14 @@ function AppShell() {
                 <Link
                   to="/login"
                   state={{ from: location.pathname }}
-                  className="pressable inline-flex min-h-10 items-center px-3 py-2 text-sm font-medium text-slate-600 hover:text-[#0b2230]"
+                  className="pressable inline-flex min-h-9 items-center whitespace-nowrap px-2 py-1.5 text-xs font-semibold text-slate-600 hover:text-[#0b2230] sm:min-h-10 sm:px-3 sm:py-2 sm:text-sm"
                 >
                   Log in
                 </Link>
                 <Link
                   to="/signup"
                   state={{ from: location.pathname }}
-                  className="pressable inline-flex min-h-10 items-center rounded-full bg-[#7356ed] px-5 py-2 text-sm font-bold text-[#0b2230] hover:bg-[#5d43df]"
+                  className="pressable inline-flex min-h-9 items-center whitespace-nowrap rounded-full bg-[#7356ed] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#5d43df] sm:min-h-10 sm:px-5 sm:py-2 sm:text-sm"
                 >
                   Sign up
                 </Link>
@@ -195,8 +218,8 @@ function AppShell() {
       <main
         className={
           isHome && !session
-            ? 'flex-1 pb-16 md:pb-0'
-            : 'mx-auto w-full max-w-6xl flex-1 px-5 pt-8 pb-24 sm:px-8 md:py-10 md:pb-16'
+            ? 'min-w-0 flex-1 pb-16 md:pb-0'
+            : 'mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 pt-6 pb-24 sm:px-8 md:py-10 md:pb-16'
         }
       >
         <Routes>
@@ -207,6 +230,9 @@ function AppShell() {
           <Route path="/d/:code" element={<TrackingPage />} />
           <Route path="/runner" element={<CourierHubPage onRequireAuth={() => openAuth('login')} />} />
           <Route path="/courier" element={<Navigate to="/runner" replace />} />
+          <Route path="/checkout" element={<CheckoutPage onRequireAuth={() => openAuth('login')} />} />
+          <Route path="/checkout/:orderRef" element={<CheckoutPage onRequireAuth={() => openAuth('login')} />} />
+          <Route path="/wallet" element={<WalletPage onRequireAuth={() => openAuth('login')} />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/services" element={<ServicesPage />} />
           <Route path="/contact" element={<ContactPage />} />
@@ -227,34 +253,42 @@ function AppShell() {
 
       <nav
         aria-label="Mobile navigation"
-        className={`safe-bottom fixed inset-x-0 bottom-0 z-30 grid border-t border-slate-100 bg-white/95 backdrop-blur-md md:hidden ${isCourierRole ? 'grid-cols-4' : 'grid-cols-3'
-          }`}
+        className={`safe-bottom fixed inset-x-0 bottom-0 z-30 grid border-t border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-md md:hidden ${mobileNavCols}`}
       >
         <Link
           to="/"
-          className={`pressable flex min-h-12 items-center justify-center text-xs font-semibold ${isHome ? 'text-[#0b2230]' : 'text-slate-500'
+          className={`pressable flex min-h-12 items-center justify-center text-[11px] font-semibold ${isHome ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)]'
             }`}
         >
           Home
         </Link>
         <Link
           to="/send"
-          className={`pressable flex min-h-12 items-center justify-center text-xs font-semibold ${isSend ? 'text-[#0b2230]' : 'text-slate-500'
+          className={`pressable flex min-h-12 items-center justify-center text-[11px] font-semibold ${isSend ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)]'
             }`}
         >
           Send
         </Link>
         <Link
           to="/orders"
-          className={`pressable flex min-h-12 items-center justify-center text-xs font-semibold ${isOrders ? 'text-[#0b2230]' : 'text-slate-500'
+          className={`pressable flex min-h-12 items-center justify-center text-[11px] font-semibold ${isOrders ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)]'
             }`}
         >
           Activity
         </Link>
+        {session && (
+          <Link
+            to="/wallet"
+            className={`pressable flex min-h-12 items-center justify-center text-[11px] font-semibold ${isWallet ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)]'
+              }`}
+          >
+            Wallet
+          </Link>
+        )}
         {isCourierRole && (
           <Link
             to="/runner"
-            className={`pressable flex min-h-12 items-center justify-center text-xs font-semibold ${isCourier ? 'text-[#0b2230]' : 'text-slate-500'
+            className={`pressable flex min-h-12 items-center justify-center text-[11px] font-semibold ${isCourier ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)]'
               }`}
           >
             Courier

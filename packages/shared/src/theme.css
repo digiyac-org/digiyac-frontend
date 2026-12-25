@@ -40,7 +40,10 @@ html[data-theme="dark"] [class~="min-h-dvh"][class~="bg-white"] {
   background-color: var(--bg);
 }
 
-html[data-theme="dark"] [class*="bg-white/"] {
+html[data-theme="dark"] [class~="bg-white/80"],
+html[data-theme="dark"] [class~="bg-white/85"],
+html[data-theme="dark"] [class~="bg-white/90"],
+html[data-theme="dark"] [class~="bg-white/95"] {
   background-color: rgb(17 21 31 / 88%);
 }
 

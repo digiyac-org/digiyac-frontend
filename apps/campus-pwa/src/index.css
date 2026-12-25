@@ -41,6 +41,8 @@ body {
   font-size: 16px;
   line-height: 1.55;
   caret-color: #7356ed;
+  overflow-x: clip;
+  max-width: 100%;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
   overscroll-behavior: none;
