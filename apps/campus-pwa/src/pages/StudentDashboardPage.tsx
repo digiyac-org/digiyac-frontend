@@ -396,6 +396,12 @@ export function StudentDashboardPage() {
               >
                 Track live
               </Link>
+              <Link
+                to={`/orders/${primaryActive.id}/chat`}
+                className="pressable inline-flex min-h-10 items-center rounded-full bg-[#7356ed] px-4 text-xs font-bold text-white hover:bg-[#5d43df]"
+              >
+                Chat with courier
+              </Link>
               <a
                 href={`https://wa.me/?text=${encodeURIComponent(
                   `Track my DIGIYAC parcel (${primaryActive.trackingCode}): ${window.location.origin}/d/${primaryActive.trackingCode}`,

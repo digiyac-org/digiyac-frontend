@@ -884,7 +884,15 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                         {order.pickupLabel} to {order.dropoffLabel}
                       </div>
                     </div>
-                    <OrderStatusBadge status={order.status} />
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Link
+                        to={`/orders/${order.id}/chat`}
+                        className="pressable rounded-full bg-[#7356ed] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#5d43df]"
+                      >
+                        Chat
+                      </Link>
+                      <OrderStatusBadge status={order.status} />
+                    </div>
                   </div>
 
                   {order.status === 'ASSIGNED' && (
