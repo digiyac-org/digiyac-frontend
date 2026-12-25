@@ -282,17 +282,44 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
             ? 'Courier at Pickup'
             : 'Courier Assigned';
 
+    const searchingStageCopy =
+      elapsedSec < 15
+        ? 'Notifying verified couriers closest to your pickup point.'
+        : elapsedSec < 45
+          ? 'Expanding search radius to nearby riders and couriers.'
+          : 'Still scanning active couriers around your pickup area.';
+
+    const paymentBadgeLabel =
+      order.paymentMode === 'ESCROW' ? 'Escrow protected' : 'Pay on delivery';
+
     return (
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
+      <div className="dash-enter grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
         <div className="lg:col-span-7">
-          <CampusMap
-            center={{ lat: order.dropoffLat, lng: order.dropoffLng }}
-            pickupPin={{ lat: order.pickupLat, lng: order.pickupLng }}
-            dropoffPin={{ lat: order.dropoffLat, lng: order.dropoffLng }}
-            pickupLabel={order.pickupLabel}
-            dropoffLabel={order.dropoffLabel}
-            heightClass="h-56 sm:h-72 lg:h-[460px]"
-          />
+          <div className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)] shadow-sm">
+            <CampusMap
+              center={{ lat: order.pickupLat, lng: order.pickupLng }}
+              pickupPin={{ lat: order.pickupLat, lng: order.pickupLng }}
+              dropoffPin={{ lat: order.dropoffLat, lng: order.dropoffLng }}
+              pickupLabel={order.pickupLabel}
+              dropoffLabel={order.dropoffLabel}
+              heightClass="h-60 sm:h-80 lg:h-[500px]"
+            />
+
+            {order.status === 'SEARCHING_RUNNER' && (
+              <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-center justify-between gap-2 sm:inset-x-4 sm:top-4">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg)]/90 px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] shadow-md backdrop-blur-md">
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#7356ed] opacity-75 motion-reduce:animate-none" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-[#7356ed]" />
+                  </span>
+                  <span>Scanning nearby couriers</span>
+                </div>
+                <div className="rounded-full border border-[var(--border)] bg-[var(--bg)]/90 px-3 py-1.5 text-xs font-bold text-[var(--ink)] tabular-nums shadow-md backdrop-blur-md">
+                  {elapsedFormatted}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="space-y-4 lg:col-span-5">
@@ -306,121 +333,223 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
           )}
 
           {order.status === 'AWAITING_PAYMENT' && (
-            <>
-              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
-                <div className="text-xs font-bold uppercase tracking-wider text-[var(--brand-ink)]">
-                  Escrow Payment Required
+            <div className="overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--bg)] shadow-sm">
+              <div className="border-b border-[var(--border)] bg-[var(--surface)] px-5 py-5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#7356ed]/12 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--brand-ink)]">
+                    Step 1 of 2 · Escrow
+                  </span>
+                  <span className="text-xs font-bold text-[var(--ink-muted)] tabular-nums">
+                    {order.trackingCode}
+                  </span>
                 </div>
-                <h1 className="font-display mt-1 text-2xl font-extrabold text-[var(--ink)]">{order.trackingCode}</h1>
-                <p className="mt-2 text-sm text-[var(--ink-muted)]">
-                  Your payment is held safely in escrow and released only after the 4-digit delivery OTP is verified at
-                  drop-off. Nearby couriers will be notified as soon as payment is confirmed.
+                <h1 className="font-display mt-3 text-2xl font-extrabold tracking-tight text-[var(--ink)]">
+                  Complete escrow payment
+                </h1>
+                <p className="mt-1.5 text-sm leading-relaxed text-[var(--ink-muted)]">
+                  Funds are held safely in escrow and released only after the 4-digit delivery OTP is verified. Nearby
+                  couriers are alerted the moment you confirm.
                 </p>
               </div>
 
-              <div className="space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 text-sm text-[var(--ink-muted)]">
-                <div className="flex justify-between gap-3">
-                  <span>Route</span>
-                  <span className="text-right font-semibold text-[var(--ink)]">
-                    {order.pickupLabel} to {order.dropoffLabel}
-                  </span>
+              <div className="space-y-4 p-5">
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                  <div className="relative space-y-4 pl-6">
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-3 left-[7px] top-3 w-px border-l border-dashed border-[var(--border-strong)]"
+                    />
+                    <div className="relative">
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-6 top-1 h-3.5 w-3.5 rounded-full border-2 border-[#7356ed] bg-[var(--bg)]"
+                      />
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                        Pickup
+                      </div>
+                      <div className="text-sm font-semibold text-[var(--ink)]">{order.pickupLabel}</div>
+                    </div>
+                    <div className="relative">
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-6 top-1 h-3.5 w-3.5 rounded-[4px] bg-[#7356ed]"
+                      />
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                        Drop-off · {order.receiverName}
+                      </div>
+                      <div className="text-sm font-semibold text-[var(--ink)]">{order.dropoffLabel}</div>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex justify-between gap-3">
-                  <span>Recipient</span>
-                  <span className="font-semibold text-[var(--ink)]">{order.receiverName}</span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span>Escrow Fee</span>
-                  <span className="font-bold text-[var(--ink)] tabular-nums">
+
+                <div className="flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+                  <span className="text-xs font-medium text-[var(--ink-muted)]">Escrow total</span>
+                  <span className="font-display text-lg font-extrabold text-[var(--ink)] tabular-nums">
                     {formatMinorCurrency(order.deliveryFeeMinor, order.currency)}
                   </span>
                 </div>
+
+                <div className="space-y-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={orderActionBusy}
+                    onClick={() => void handlePayEscrow()}
+                    className="pressable min-h-12 w-full rounded-full bg-[#7356ed] px-5 py-3 text-sm font-bold text-white tabular-nums hover:bg-[#5d43df] disabled:opacity-60"
+                  >
+                    {orderActionBusy
+                      ? 'Confirming escrow...'
+                      : `Pay ${formatMinorCurrency(order.deliveryFeeMinor, order.currency)} & find courier`}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={orderActionBusy}
+                    onClick={() => void handleCancelOrder()}
+                    className="pressable hover-surface min-h-11 w-full rounded-full border border-[var(--border)] bg-[var(--bg)] py-2.5 text-sm font-semibold text-[var(--ink-muted)] disabled:opacity-60"
+                  >
+                    Cancel request
+                  </button>
+                </div>
               </div>
-
-              <button
-                type="button"
-                disabled={orderActionBusy}
-                onClick={() => void handlePayEscrow()}
-                className="pressable min-h-12 w-full rounded-full bg-[#7356ed] px-5 py-3 text-sm font-bold text-white tabular-nums hover:bg-[#5d43df] disabled:opacity-60"
-              >
-                {orderActionBusy
-                  ? 'Confirming escrow...'
-                  : `Pay ${formatMinorCurrency(order.deliveryFeeMinor, order.currency)} & find courier`}
-              </button>
-
-              <button
-                type="button"
-                disabled={orderActionBusy}
-                onClick={() => void handleCancelOrder()}
-                className="pressable hover-surface min-h-11 w-full rounded-full border border-[var(--border)] bg-[var(--bg)] py-2.5 text-sm font-semibold text-[var(--ink-muted)] disabled:opacity-60"
-              >
-                Cancel request
-              </button>
-            </>
+            </div>
           )}
 
           {order.status === 'SEARCHING_RUNNER' && (
-            <>
-              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="relative flex h-2.5 w-2.5">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#7356ed] opacity-75 motion-reduce:animate-none" />
-                      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#7356ed]" />
-                    </span>
-                    <span className="text-xs font-bold uppercase tracking-wider text-[var(--brand-ink)]">
-                      Live Dispatch
-                    </span>
-                  </div>
-                  <span className="rounded-full bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--ink)] tabular-nums">
-                    Searching for {elapsedFormatted}
-                  </span>
-                </div>
-                <h1 className="font-display mt-2 text-2xl font-extrabold text-[var(--ink)]">
-                  Finding a nearby courier...
-                </h1>
-                <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
-                  We&apos;re pinging verified couriers near your pickup point. Your pickup code will appear as soon as a
-                  courier accepts.
-                </p>
+            <div className="overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--bg)] shadow-sm">
+              {/* Top live scanning bar */}
+              <div className="relative h-1 w-full overflow-hidden bg-[var(--surface-2)]">
+                <div className="dispatch-scan-bar h-full w-1/3 rounded-full bg-[#7356ed]" />
               </div>
 
-              <div className="space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 text-sm text-[var(--ink-muted)]">
-                <div className="flex justify-between gap-3">
-                  <span>Tracking Code</span>
-                  <span className="font-bold text-[var(--ink)] tabular-nums">{order.trackingCode}</span>
+              {/* Radar hero header */}
+              <div className="flex flex-col items-center border-b border-[var(--border)] bg-[var(--surface)] px-6 pb-6 pt-7 text-center">
+                <div className="relative flex h-20 w-20 items-center justify-center">
+                  <span
+                    aria-hidden="true"
+                    className="dispatch-radar-ring absolute inset-0 rounded-full border-2 border-[#7356ed]/45 bg-[#7356ed]/10"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="dispatch-radar-ring dispatch-radar-ring--delay absolute inset-0 rounded-full border-2 border-[#7356ed]/35"
+                  />
+                  <div className="relative flex h-14 w-14 items-center justify-center rounded-full bg-[#7356ed] text-white shadow-lg shadow-[#7356ed]/25">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-6 w-6"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 2L3 6.5l9 4.5 9-4.5L12 2z" />
+                      <path d="M3 12l9 4.5 9-4.5" />
+                      <path d="M3 17.5L12 22l9-4.5" />
+                    </svg>
+                  </div>
                 </div>
-                <div className="flex justify-between gap-3">
-                  <span>Route</span>
-                  <span className="text-right font-semibold text-[var(--ink)]">
-                    {order.pickupLabel} to {order.dropoffLabel}
-                  </span>
+
+                <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1 text-xs font-semibold text-[var(--brand-ink)] tabular-nums">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#7356ed]" />
+                  <span>Live dispatch · {elapsedFormatted}</span>
                 </div>
-                <div className="flex justify-between gap-3">
-                  <span>Delivery Fee</span>
-                  <span className="font-semibold text-[var(--ink)] tabular-nums">
+
+                <h1 className="font-display mt-3 text-2xl font-extrabold tracking-tight text-[var(--ink)]">
+                  Matching you with a courier
+                </h1>
+                <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-[var(--ink-muted)]">
+                  {searchingStageCopy}
+                </p>
+
+                {/* 3-step live progress indicator */}
+                <div className="mt-5 grid w-full grid-cols-3 gap-2 text-left">
+                  <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--ok)]">
+                      <span aria-hidden="true">✓</span>
+                      <span>Booked</span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[var(--ink-muted)]">Request live</div>
+                  </div>
+                  <div className="rounded-xl border border-[#7356ed]/50 bg-[#7356ed]/10 px-2.5 py-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--brand-ink)]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#7356ed]" />
+                      <span>Matching</span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[var(--ink-muted)]">Pinging nearby</div>
+                  </div>
+                  <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 opacity-65">
+                    <div className="text-[11px] font-bold text-[var(--ink-muted)]">Pickup</div>
+                    <div className="mt-0.5 text-[11px] text-[var(--ink-muted)]">OTP ready</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Route timeline + summary */}
+              <div className="space-y-4 p-5">
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                  <div className="relative space-y-4 pl-6">
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-3 left-[7px] top-3 w-px border-l border-dashed border-[var(--border-strong)]"
+                    />
+                    <div className="relative">
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-6 top-1 h-3.5 w-3.5 rounded-full border-2 border-[#7356ed] bg-[var(--bg)]"
+                      />
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                        Pickup
+                      </div>
+                      <div className="text-sm font-semibold text-[var(--ink)]">{order.pickupLabel}</div>
+                    </div>
+                    <div className="relative">
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-6 top-1 h-3.5 w-3.5 rounded-[4px] bg-[#7356ed]"
+                      />
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                        Drop-off · {order.receiverName}
+                      </div>
+                      <div className="text-sm font-semibold text-[var(--ink)]">{order.dropoffLabel}</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-[var(--ink)] tabular-nums">{order.trackingCode}</span>
+                    <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
+                      {paymentBadgeLabel}
+                    </span>
+                  </div>
+                  <span className="font-display text-base font-extrabold text-[var(--ink)] tabular-nums">
                     {formatMinorCurrency(order.deliveryFeeMinor, order.currency)}
                   </span>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <Link
-                  to="/orders"
-                  className="pressable hover-surface flex min-h-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 text-sm font-semibold text-[var(--ink)]"
-                >
-                  View in Activity
-                </Link>
-                <button
-                  type="button"
-                  disabled={orderActionBusy}
-                  onClick={() => void handleCancelOrder()}
-                  className="pressable hover-surface min-h-11 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-semibold text-[var(--ink-muted)] disabled:opacity-60"
-                >
-                  {orderActionBusy ? 'Cancelling...' : 'Cancel request'}
-                </button>
+                <p className="text-center text-xs text-[var(--ink-muted)]">
+                  Your 4-digit pickup code unlocks automatically as soon as a courier accepts.
+                </p>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <Link
+                    to="/orders"
+                    className="pressable hover-surface flex min-h-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 text-sm font-semibold text-[var(--ink)]"
+                  >
+                    View in Activity
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={orderActionBusy}
+                    onClick={() => void handleCancelOrder()}
+                    className="pressable min-h-11 rounded-full border border-[var(--danger)]/25 bg-[var(--danger-tint)] px-4 py-2.5 text-sm font-semibold text-[var(--danger)] transition-opacity hover:opacity-90 disabled:opacity-60"
+                  >
+                    {orderActionBusy ? 'Cancelling...' : 'Cancel request'}
+                  </button>
+                </div>
               </div>
-            </>
+            </div>
           )}
 
           {(order.status === 'CANCELLED' || order.status === 'REFUNDED') && (
