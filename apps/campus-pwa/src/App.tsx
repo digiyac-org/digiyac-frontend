@@ -96,6 +96,7 @@ function AppShell() {
   const isCheckout = location.pathname.startsWith('/checkout');
   const isCourierRole =
     session?.user.role === 'RUNNER' || session?.user.role === 'ADMIN' || session?.user.role === 'SUPER_ADMIN';
+  const mobileNavCols = session ? (isCourierRole ? 'grid-cols-5' : 'grid-cols-4') : 'grid-cols-3';
 
   if (isAuthRoute) {
     return (
@@ -139,20 +140,24 @@ function AppShell() {
               >
                 Activity
               </Link>
-              <Link
-                to="/wallet"
-                className={`pressable py-1 text-sm ${isWallet ? 'font-bold text-[#0b2230]' : 'font-medium text-slate-500 hover:text-[#0b2230]'
-                  }`}
-              >
-                Wallet
-              </Link>
-              <Link
-                to="/checkout"
-                className={`pressable py-1 text-sm ${isCheckout ? 'font-bold text-[#0b2230]' : 'font-medium text-slate-500 hover:text-[#0b2230]'
-                  }`}
-              >
-                Checkout
-              </Link>
+              {session && (
+                <>
+                  <Link
+                    to="/wallet"
+                    className={`pressable py-1 text-sm ${isWallet ? 'font-bold text-[#0b2230]' : 'font-medium text-slate-500 hover:text-[#0b2230]'
+                      }`}
+                  >
+                    Wallet
+                  </Link>
+                  <Link
+                    to="/checkout"
+                    className={`pressable py-1 text-sm ${isCheckout ? 'font-bold text-[#0b2230]' : 'font-medium text-slate-500 hover:text-[#0b2230]'
+                      }`}
+                  >
+                    Checkout
+                  </Link>
+                </>
+              )}
               {isCourierRole ? (
                 <Link
                   to="/runner"
@@ -183,7 +188,7 @@ function AppShell() {
                 <button
                   type="button"
                   onClick={clearStoredSession}
-                  className="pressable inline-flex min-h-9 items-center whitespace-nowrap rounded-full bg-[#7356ed] px-3 py-1.5 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df] sm:min-h-10 sm:px-4 sm:py-2"
+                  className="pressable inline-flex min-h-9 items-center whitespace-nowrap rounded-full bg-[#7356ed] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#5d43df] sm:min-h-10 sm:px-4 sm:py-2"
                 >
                   Log out
                 </button>
@@ -200,7 +205,7 @@ function AppShell() {
                 <Link
                   to="/signup"
                   state={{ from: location.pathname }}
-                  className="pressable inline-flex min-h-9 items-center whitespace-nowrap rounded-full bg-[#7356ed] px-3.5 py-1.5 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df] sm:min-h-10 sm:px-5 sm:py-2 sm:text-sm"
+                  className="pressable inline-flex min-h-9 items-center whitespace-nowrap rounded-full bg-[#7356ed] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#5d43df] sm:min-h-10 sm:px-5 sm:py-2 sm:text-sm"
                 >
                   Sign up
                 </Link>
@@ -225,9 +230,9 @@ function AppShell() {
           <Route path="/d/:code" element={<TrackingPage />} />
           <Route path="/runner" element={<CourierHubPage onRequireAuth={() => openAuth('login')} />} />
           <Route path="/courier" element={<Navigate to="/runner" replace />} />
-          <Route path="/checkout" element={<CheckoutPage />} />
-          <Route path="/checkout/:orderRef" element={<CheckoutPage />} />
-          <Route path="/wallet" element={<WalletPage />} />
+          <Route path="/checkout" element={<CheckoutPage onRequireAuth={() => openAuth('login')} />} />
+          <Route path="/checkout/:orderRef" element={<CheckoutPage onRequireAuth={() => openAuth('login')} />} />
+          <Route path="/wallet" element={<WalletPage onRequireAuth={() => openAuth('login')} />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/services" element={<ServicesPage />} />
           <Route path="/contact" element={<ContactPage />} />
@@ -248,9 +253,7 @@ function AppShell() {
 
       <nav
         aria-label="Mobile navigation"
-        className={`safe-bottom fixed inset-x-0 bottom-0 z-30 grid border-t border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-md md:hidden ${
-          isCourierRole ? 'grid-cols-5' : 'grid-cols-4'
-        }`}
+        className={`safe-bottom fixed inset-x-0 bottom-0 z-30 grid border-t border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-md md:hidden ${mobileNavCols}`}
       >
         <Link
           to="/"
@@ -273,13 +276,15 @@ function AppShell() {
         >
           Activity
         </Link>
-        <Link
-          to="/wallet"
-          className={`pressable flex min-h-12 items-center justify-center text-[11px] font-semibold ${isWallet ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)]'
-            }`}
-        >
-          Wallet
-        </Link>
+        {session && (
+          <Link
+            to="/wallet"
+            className={`pressable flex min-h-12 items-center justify-center text-[11px] font-semibold ${isWallet ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)]'
+              }`}
+          >
+            Wallet
+          </Link>
+        )}
         {isCourierRole && (
           <Link
             to="/runner"

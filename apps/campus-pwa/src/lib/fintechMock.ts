@@ -117,9 +117,26 @@ export function formatGhanaPhoneInput(raw: string): string {
   return `${local.slice(0, 3)} ${local.slice(3, 6)} ${local.slice(6)}`;
 }
 
+const GHANA_MOBILE_REGEX = /^(?:0|233)(?:2[0345678]|5[034579])\d{7}$/;
+
 export function isValidGhanaPhone(raw: string): boolean {
   const digits = raw.replace(/\D/g, '');
-  return (digits.startsWith('0') && digits.length === 10) || (digits.startsWith('233') && digits.length === 12);
+  return GHANA_MOBILE_REGEX.test(digits);
+}
+
+/**
+ * Strictly parse a major-unit decimal string (up to 2 decimals) into exact
+ * integer minor units without floating-point arithmetic.
+ */
+export function parseMajorToMinor(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(trimmed)) return null;
+  const [wholePart, fracPart = ''] = trimmed.split('.');
+  const whole = Number(wholePart);
+  const frac = Number(fracPart.padEnd(2, '0'));
+  if (!Number.isSafeInteger(whole) || !Number.isSafeInteger(frac)) return null;
+  const minor = whole * 100 + frac;
+  return Number.isSafeInteger(minor) ? minor : null;
 }
 
 export function maskPhoneNumber(raw: string): string {
@@ -163,8 +180,8 @@ export function getMockCheckoutOrder(orderRef?: string): MockCheckoutOrder {
   return {
     orderId: '7f2c9a4e-3d81-4b22-a610-892ef0048291',
     trackingCode: ref.toUpperCase().startsWith('DGY-') ? ref.toUpperCase() : `DGY-${ref.slice(0, 6).toUpperCase()}`,
-    pickupLabel: 'TTU Main Gate, Effia Kuma',
-    dropoffLabel: 'Anaji Choice Mart Junction',
+    pickupLabel: 'Accra Central, Makola',
+    dropoffLabel: 'East Legon, American House',
     packageDescription: 'Sealed document envelope & laptop charger',
     receiverName: 'Kwame Mensah',
     deliveryFeeMinor: 2_500, // GH₵25.00
@@ -253,7 +270,7 @@ export function getMockCourierWallet(courierName = 'Kojo Boateng'): MockCourierW
         currency: 'GHS',
         status: 'SUCCESS',
         createdAt: isoDaysAgo(0, 11, 42),
-        meta: { orderCode: 'DGY-482910', route: 'TTU Main Gate → Anaji Choice Mart' },
+        meta: { orderCode: 'DGY-482910', route: 'Accra Central → East Legon' },
       },
       {
         id: 'tx-1002',
@@ -264,7 +281,7 @@ export function getMockCourierWallet(courierName = 'Kojo Boateng'): MockCourierW
         currency: 'GHS',
         status: 'PENDING',
         createdAt: isoDaysAgo(0, 9, 15),
-        meta: { orderCode: 'DGY-482744', route: 'Market Circle → Beach Road' },
+        meta: { orderCode: 'DGY-482744', route: 'Kumasi Adum → Ahodwo' },
       },
       {
         id: 'tx-1003',
@@ -307,7 +324,7 @@ export function getMockCourierWallet(courierName = 'Kojo Boateng'): MockCourierW
         currency: 'GHS',
         status: 'SUCCESS',
         createdAt: isoDaysAgo(4, 13, 12),
-        meta: { orderCode: 'DGY-480912', route: 'Ahanta Hall → Sekondi Hospital' },
+        meta: { orderCode: 'DGY-480912', route: 'Takoradi Market Circle → Airport Ridge' },
       },
       {
         id: 'tx-1007',
@@ -329,7 +346,7 @@ export function getMockCourierWallet(courierName = 'Kojo Boateng'): MockCourierW
         currency: 'GHS',
         status: 'SUCCESS',
         createdAt: isoDaysAgo(8, 15, 27),
-        meta: { orderCode: 'DGY-479311', route: 'Oduro Block → Airport Ridge' },
+        meta: { orderCode: 'DGY-479311', route: 'Cape Coast → Elmina' },
       },
       {
         id: 'tx-1009',
@@ -351,7 +368,7 @@ export function getMockCourierWallet(courierName = 'Kojo Boateng'): MockCourierW
         currency: 'GHS',
         status: 'SUCCESS',
         createdAt: isoDaysAgo(16, 12, 50),
-        meta: { orderCode: 'DGY-476120', route: 'Takoradi Mall → Chapel Hill' },
+        meta: { orderCode: 'DGY-476120', route: 'Accra Central → East Legon' },
       },
     ],
   };

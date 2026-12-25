@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { formatMinorCurrency } from '@digiyac/shared';
 import { Seo } from '../components/Seo';
 import { WithdrawModal } from '../components/WithdrawModal';
+import { useSession } from '../hooks/useSession';
 import {
   getMockCourierWallet,
   maskPhoneNumber,
@@ -26,7 +28,12 @@ function txStatusClasses(status: WalletTxStatus): string {
   return 'bg-[var(--danger-tint)] text-[var(--danger)]';
 }
 
-export function WalletPage() {
+interface WalletPageProps {
+  onRequireAuth: () => void;
+}
+
+export function WalletPage({ onRequireAuth }: WalletPageProps) {
+  const session = useSession();
   const [wallet, setWallet] = useState(() => getMockCourierWallet());
   const [chartRange, setChartRange] = useState<'weekly' | 'monthly'>('weekly');
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -65,6 +72,48 @@ export function WalletPage() {
   }, [wallet.transactions, search, typeFilter, statusFilter, dateFilter]);
 
   const visibleTx = filteredTx.slice(0, visibleCount);
+
+  useEffect(() => {
+    if (!selectedTx) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedTx(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [selectedTx]);
+
+  if (!session) {
+    return (
+      <>
+        <Seo
+          title="Courier Wallet & Earnings"
+          description="Sign in to view your DIGIYAC courier balance, earnings analytics, transaction history, and MoMo withdrawal preview."
+          path="/wallet"
+          noindex
+        />
+        <div className="mx-auto max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center sm:p-8">
+          <h1 className="font-display text-xl font-bold text-[var(--ink)]">
+            Sign in to view your courier wallet
+          </h1>
+          <p className="mt-2 text-sm text-[var(--ink-muted)]">
+            Sign in to access delivery earnings, escrow releases, transaction history, and simulated MoMo withdrawals.
+          </p>
+          <button
+            type="button"
+            onClick={onRequireAuth}
+            className="pressable mt-5 min-h-11 rounded-full bg-[#7356ed] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#5d43df]"
+          >
+            Sign in to view wallet
+          </button>
+        </div>
+      </>
+    );
+  }
 
   function handleWithdrawalCompleted(receipt: WithdrawResponse) {
     const newTx: MockWalletTransaction = {
@@ -148,7 +197,7 @@ export function WalletPage() {
               <button
                 type="button"
                 onClick={() => setWithdrawOpen(true)}
-                className="pressable inline-flex h-11 items-center justify-center rounded-full bg-[#7c63f2] px-6 text-sm font-extrabold text-white shadow-sm hover:bg-[#6a4fe8]"
+                className="pressable inline-flex h-11 items-center justify-center rounded-full bg-[#7356ed] px-6 text-sm font-extrabold text-white shadow-sm hover:bg-[#5d43df]"
               >
                 Withdraw Funds
               </button>
@@ -250,7 +299,7 @@ export function WalletPage() {
                   onMouseLeave={() => setHoveredIdx(null)}
                   onFocus={() => setHoveredIdx(idx)}
                   onBlur={() => setHoveredIdx(null)}
-                  className="group relative flex h-full flex-1 flex-col items-center justify-end gap-2 focus:outline-none"
+                  className="group relative flex h-full flex-1 flex-col items-center justify-end gap-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7356ed] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)]"
                 >
                   {active && (
                     <div className="absolute -top-2 z-10 whitespace-nowrap rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-[10px] font-bold text-[var(--ink)] shadow-md tabular-nums">
@@ -260,7 +309,7 @@ export function WalletPage() {
                   <div className="flex w-full flex-1 items-end justify-center">
                     <div
                       style={{ height: `${pct}%` }}
-                      className={`w-full max-w-[54px] rounded-t-xl transition-all duration-200 ${
+                      className={`w-full max-w-[54px] rounded-t-xl transition-[height,background-color] duration-200 ${
                         active
                           ? 'bg-[var(--brand)] shadow-md'
                           : 'bg-[var(--brand)]/55 group-hover:bg-[var(--brand)]'
@@ -402,100 +451,103 @@ export function WalletPage() {
       </div>
 
       {/* Transaction Detail Modal */}
-      {selectedTx && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setSelectedTx(null)}
-        >
+      {selectedTx &&
+        createPortal(
           <div
-            className="w-full max-w-md rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tx-detail-modal-title"
+            onClick={() => setSelectedTx(null)}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="font-display text-lg font-extrabold text-[var(--ink)]">
-                  Transaction Details
-                </h3>
-                <p className="font-mono text-xs text-[var(--ink-muted)]">{selectedTx.reference}</p>
+            <div
+              className="w-full max-w-md rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 id="tx-detail-modal-title" className="font-display text-lg font-extrabold text-[var(--ink)]">
+                    Transaction Details
+                  </h3>
+                  <p className="font-mono text-xs text-[var(--ink-muted)]">{selectedTx.reference}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTx(null)}
+                  aria-label="Close transaction details"
+                  className="grid h-8 w-8 place-items-center rounded-full border border-[var(--border)] bg-[var(--bg)] text-xs font-bold text-[var(--ink-muted)]"
+                >
+                  ✕
+                </button>
               </div>
+
+              <div className="mt-5 space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--ink-muted)]">Amount</span>
+                  <span
+                    className={`font-display text-lg font-extrabold tabular-nums ${
+                      selectedTx.amountMinor >= 0 ? 'text-[var(--ok)]' : 'text-[var(--ink)]'
+                    }`}
+                  >
+                    {selectedTx.amountMinor >= 0 ? '+' : ''}
+                    {formatMinorCurrency(selectedTx.amountMinor, selectedTx.currency)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--ink-muted)]">Type</span>
+                  <span className="font-bold text-[var(--ink)]">{TX_TYPE_LABELS[selectedTx.type]}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--ink-muted)]">Status</span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${txStatusClasses(
+                      selectedTx.status,
+                    )}`}
+                  >
+                    {selectedTx.status}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[var(--ink-muted)]">Date</span>
+                  <span className="font-semibold text-[var(--ink)]">
+                    {new Date(selectedTx.createdAt).toLocaleString()}
+                  </span>
+                </div>
+                {selectedTx.meta?.channel && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-[var(--ink-muted)]">Channel</span>
+                    <span className="font-semibold text-[var(--ink)]">{selectedTx.meta.channel}</span>
+                  </div>
+                )}
+                {selectedTx.meta?.phone && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-[var(--ink-muted)]">Phone</span>
+                    <span className="font-mono font-semibold text-[var(--ink)]">
+                      {selectedTx.meta.phone}
+                    </span>
+                  </div>
+                )}
+                {selectedTx.meta?.route && (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[var(--ink-muted)]">Route</span>
+                    <span className="text-right font-semibold text-[var(--ink)]">
+                      {selectedTx.meta.route}
+                    </span>
+                  </div>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={() => setSelectedTx(null)}
-                aria-label="Close transaction details"
-                className="grid h-8 w-8 place-items-center rounded-full border border-[var(--border)] bg-[var(--bg)] text-xs font-bold text-[var(--ink-muted)]"
+                className="pressable mt-5 h-11 w-full rounded-full bg-[var(--brand)] text-sm font-bold text-white hover:bg-[var(--brand-hover)]"
               >
-                ✕
+                Close
               </button>
             </div>
-
-            <div className="mt-5 space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[var(--ink-muted)]">Amount</span>
-                <span
-                  className={`font-display text-lg font-extrabold tabular-nums ${
-                    selectedTx.amountMinor >= 0 ? 'text-[var(--ok)]' : 'text-[var(--ink)]'
-                  }`}
-                >
-                  {selectedTx.amountMinor >= 0 ? '+' : ''}
-                  {formatMinorCurrency(selectedTx.amountMinor, selectedTx.currency)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[var(--ink-muted)]">Type</span>
-                <span className="font-bold text-[var(--ink)]">{TX_TYPE_LABELS[selectedTx.type]}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[var(--ink-muted)]">Status</span>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${txStatusClasses(
-                    selectedTx.status,
-                  )}`}
-                >
-                  {selectedTx.status}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[var(--ink-muted)]">Date</span>
-                <span className="font-semibold text-[var(--ink)]">
-                  {new Date(selectedTx.createdAt).toLocaleString()}
-                </span>
-              </div>
-              {selectedTx.meta?.channel && (
-                <div className="flex items-center justify-between">
-                  <span className="text-[var(--ink-muted)]">Channel</span>
-                  <span className="font-semibold text-[var(--ink)]">{selectedTx.meta.channel}</span>
-                </div>
-              )}
-              {selectedTx.meta?.phone && (
-                <div className="flex items-center justify-between">
-                  <span className="text-[var(--ink-muted)]">Phone</span>
-                  <span className="font-mono font-semibold text-[var(--ink)]">
-                    {selectedTx.meta.phone}
-                  </span>
-                </div>
-              )}
-              {selectedTx.meta?.route && (
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[var(--ink-muted)]">Route</span>
-                  <span className="text-right font-semibold text-[var(--ink)]">
-                    {selectedTx.meta.route}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setSelectedTx(null)}
-              className="pressable mt-5 h-11 w-full rounded-full bg-[var(--brand)] text-sm font-bold text-white hover:bg-[var(--brand-hover)]"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
 
       <WithdrawModal
         open={withdrawOpen}

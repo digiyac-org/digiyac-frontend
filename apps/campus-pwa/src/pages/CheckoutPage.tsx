@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { formatMinorCurrency } from '@digiyac/shared';
 import {
@@ -8,6 +8,7 @@ import {
   TelecelCashBadge,
 } from '../components/PaymentMethodIcons';
 import { Seo } from '../components/Seo';
+import { useSession } from '../hooks/useSession';
 import {
   detectCardBrand,
   formatCardNumber,
@@ -47,9 +48,33 @@ const PAYMENT_OPTIONS: Array<{
   },
 ];
 
-export function CheckoutPage() {
+interface CheckoutPageProps {
+  onRequireAuth: () => void;
+}
+
+export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
+  const session = useSession();
   const { orderRef } = useParams<{ orderRef?: string }>();
   const order = useMemo(() => getMockCheckoutOrder(orderRef), [orderRef]);
+
+  const mountedRef = useRef(true);
+  const copyTimerRef = useRef<number | null>(null);
+  const recheckTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+      if (recheckTimerRef.current !== null) {
+        window.clearTimeout(recheckTimerRef.current);
+        recheckTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const [method, setMethod] = useState<FintechPaymentMethod>('MTN_MOMO');
   const [status, setStatus] = useState<FintechPaymentStatus>('IDLE');
@@ -90,8 +115,22 @@ export function CheckoutPage() {
         setFormError('Enter a valid 15 or 16-digit card number.');
         return false;
       }
-      if (!/^\d{2}\/\d{2}$/.test(cardExpiry)) {
+      const expiryMatch = /^(\d{2})\/(\d{2})$/.exec(cardExpiry);
+      if (!expiryMatch) {
         setFormError('Enter card expiry as MM/YY.');
+        return false;
+      }
+      const expMonth = Number(expiryMatch[1]);
+      const expYear = 2000 + Number(expiryMatch[2]);
+      if (expMonth < 1 || expMonth > 12) {
+        setFormError('Enter a valid expiry month between 01 and 12.');
+        return false;
+      }
+      const now = new Date();
+      const currentYear = now.getFullYear();
+      const currentMonth = now.getMonth() + 1;
+      if (expYear < currentYear || (expYear === currentYear && expMonth < currentMonth)) {
+        setFormError('This card has expired. Enter a future expiry date.');
         return false;
       }
       if (cardCvv.replace(/\D/g, '').length < 3) {
@@ -122,6 +161,7 @@ export function CheckoutPage() {
       simulatedOutcome,
     });
 
+    if (!mountedRef.current) return;
     setReceipt(res);
     setStatus(res.status);
   }
@@ -136,17 +176,52 @@ export function CheckoutPage() {
     if (!receipt) return;
     try {
       await navigator.clipboard.writeText(receipt.reference);
+      if (!mountedRef.current) return;
       setCopiedRef(true);
-      window.setTimeout(() => setCopiedRef(false), 1800);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        if (mountedRef.current) setCopiedRef(false);
+      }, 1800);
     } catch {
       // ignore clipboard restrictions
     }
   }
 
+  if (!session) {
+    return (
+      <>
+        <Seo
+          title="Checkout - Fund Delivery Escrow"
+          description="Sign in to preview DIGIYAC delivery escrow checkout supporting MTN Mobile Money, Telecel Cash, and Visa/Mastercard in Ghana Cedis (GHS)."
+          path="/checkout"
+          noindex
+        />
+        <div className="mx-auto max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center sm:p-8">
+          <h1 className="font-display text-xl font-bold text-[var(--ink)]">
+            Sign in to continue to checkout
+          </h1>
+          <p className="mt-2 text-sm text-[var(--ink-muted)]">
+            Sign in to fund delivery escrow and preview MTN Mobile Money, Telecel Cash, and card payments.
+          </p>
+          <button
+            type="button"
+            onClick={onRequireAuth}
+            className="pressable mt-5 min-h-11 rounded-full bg-[#7356ed] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#5d43df]"
+          >
+            Sign in to checkout
+          </button>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <Seo
-        title="Checkout — Fund Delivery Escrow"
+        title="Checkout - Fund Delivery Escrow"
         description="Simulated Paystack checkout UI supporting MTN Mobile Money, Telecel Cash, and Visa/Mastercard in Ghana Cedis (GHS)."
         path="/checkout"
         noindex
@@ -297,7 +372,12 @@ export function CheckoutPage() {
                     onClick={() => {
                       setSimulatedOutcome('SUCCESS');
                       setStatus('PROCESSING');
-                      window.setTimeout(() => {
+                      if (recheckTimerRef.current !== null) {
+                        window.clearTimeout(recheckTimerRef.current);
+                      }
+                      recheckTimerRef.current = window.setTimeout(() => {
+                        recheckTimerRef.current = null;
+                        if (!mountedRef.current) return;
                         setReceipt({
                           ...receipt,
                           status: 'SUCCESS',
@@ -362,7 +442,7 @@ export function CheckoutPage() {
           </section>
         ) : (
           <form onSubmit={handlePay} className="grid min-w-0 grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12">
-            {/* Left Column — Payment Methods & Form */}
+            {/* Left Column - Payment Methods & Form */}
             <div className="min-w-0 space-y-4 sm:space-y-5 lg:col-span-7">
               <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-7">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -390,7 +470,7 @@ export function CheckoutPage() {
                           setMethod(opt.id);
                           setFormError(null);
                         }}
-                        className={`pressable flex w-full min-w-0 items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition-all sm:gap-4 sm:p-4 ${
+                        className={`pressable flex w-full min-w-0 items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition-[border-color,background-color,color] sm:gap-4 sm:p-4 ${
                           selected
                             ? 'border-[var(--brand)] bg-[var(--brand-tint)]/60 shadow-xs'
                             : 'border-[var(--border)] bg-[var(--bg)] hover:border-[var(--brand)]/50'
@@ -589,7 +669,7 @@ export function CheckoutPage() {
               </div>
             </div>
 
-            {/* Right Column — Crisp Fintech Total Summary Card (Reference-inspired) */}
+            {/* Right Column - Crisp Fintech Total Summary Card (Reference-inspired) */}
             <div className="lg:col-span-5">
               <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm lg:sticky lg:top-24">
                 <div className="flex items-start justify-between gap-3">

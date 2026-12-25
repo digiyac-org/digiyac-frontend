@@ -1,10 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { formatMinorCurrency } from '@digiyac/shared';
 import { MtnMomoBadge, TelecelCashBadge } from './PaymentMethodIcons';
 import {
   formatGhanaPhoneInput,
   isValidGhanaPhone,
   MOCK_WITHDRAWAL_CONFIG,
+  parseMajorToMinor,
   simulateCourierWithdrawal,
   type WithdrawResponse,
 } from '../lib/fintechMock';
@@ -32,41 +34,82 @@ export function WithdrawModal({
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<WithdrawResponse | null>(null);
 
+  const mountedRef = useRef(true);
+  const submittingRef = useRef(false);
+  const runIdRef = useRef(0);
+  const stepRef = useRef<ModalStep>(step);
+  const onCloseRef = useRef(onClose);
+
+  stepRef.current = step;
+  onCloseRef.current = onClose;
+
   useEffect(() => {
-    if (!open) return;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      runIdRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) {
+      runIdRef.current += 1;
+      submittingRef.current = false;
+      return;
+    }
     setStep('FORM');
+    setAmountInput('');
+    setPhone('');
     setError(null);
     setReceipt(null);
+    submittingRef.current = false;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && step !== 'PROCESSING') onClose();
+      if (e.key === 'Escape' && stepRef.current !== 'PROCESSING') {
+        onCloseRef.current();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open]);
 
   if (!open) return null;
 
-  const amountMinor = Math.round((Number(amountInput) || 0) * 100);
+  const parsedAmountMinor = parseMajorToMinor(amountInput);
+  const amountMinor = parsedAmountMinor ?? 0;
 
   function setQuickPct(pct: number) {
-    const val = Math.floor((availableBalanceMinor * pct) / 100) / 100;
-    setAmountInput(val.toFixed(2));
+    const minor = Math.floor((availableBalanceMinor * pct) / 100);
+    const whole = Math.floor(minor / 100);
+    const frac = String(minor % 100).padStart(2, '0');
+    setAmountInput(`${whole}.${frac}`);
     setError(null);
   }
 
   function handleReview(e: FormEvent) {
     e.preventDefault();
-    if (!amountInput.trim() || !Number.isFinite(Number(amountInput)) || amountMinor <= 0) {
-      setError('Enter a withdrawal amount in GHS.');
+    if (parsedAmountMinor === null || parsedAmountMinor <= 0) {
+      setError('Enter a valid withdrawal amount in GHS (up to 2 decimal places).');
       return;
     }
-    if (amountMinor < MOCK_WITHDRAWAL_CONFIG.minWithdrawalMinor) {
+    if (parsedAmountMinor < MOCK_WITHDRAWAL_CONFIG.minWithdrawalMinor) {
       setError(
         `Minimum withdrawal is ${formatMinorCurrency(MOCK_WITHDRAWAL_CONFIG.minWithdrawalMinor)}.`,
       );
       return;
     }
-    if (amountMinor > availableBalanceMinor) {
+    if (parsedAmountMinor > MOCK_WITHDRAWAL_CONFIG.maxSingleWithdrawalMinor) {
+      setError(
+        `Maximum single withdrawal is ${formatMinorCurrency(MOCK_WITHDRAWAL_CONFIG.maxSingleWithdrawalMinor)}.`,
+      );
+      return;
+    }
+    if (parsedAmountMinor > availableBalanceMinor) {
       setError('Insufficient available balance for this withdrawal amount.');
       return;
     }
@@ -79,25 +122,35 @@ export function WithdrawModal({
   }
 
   async function handleConfirm() {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    const runId = ++runIdRef.current;
     setStep('PROCESSING');
-    const res = await simulateCourierWithdrawal({
-      amountMinor,
-      channel,
-      phoneNumber: phone,
-      simulatedOutcome,
-    });
-    setReceipt(res);
-    setStep('RESULT');
-    onCompleted(res);
+    try {
+      const res = await simulateCourierWithdrawal({
+        amountMinor,
+        channel,
+        phoneNumber: phone,
+        simulatedOutcome,
+      });
+      if (!mountedRef.current || runIdRef.current !== runId) return;
+      setReceipt(res);
+      setStep('RESULT');
+      onCompleted(res);
+    } finally {
+      if (runIdRef.current === runId) {
+        submittingRef.current = false;
+      }
+    }
   }
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="withdraw-modal-title"
-      onClick={() => step !== 'PROCESSING' && onClose()}
+      onClick={() => stepRef.current !== 'PROCESSING' && onCloseRef.current()}
     >
       <div
         className="sheet-enter max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl sm:rounded-3xl"
@@ -165,7 +218,8 @@ export function WithdrawModal({
                 ))}
               </div>
               <p className="mt-1.5 text-[11px] text-[var(--ink-muted)]">
-                Min: {formatMinorCurrency(MOCK_WITHDRAWAL_CONFIG.minWithdrawalMinor)} · Fee:{' '}
+                Min: {formatMinorCurrency(MOCK_WITHDRAWAL_CONFIG.minWithdrawalMinor)} · Max:{' '}
+                {formatMinorCurrency(MOCK_WITHDRAWAL_CONFIG.maxSingleWithdrawalMinor)} · Fee:{' '}
                 {formatMinorCurrency(MOCK_WITHDRAWAL_CONFIG.withdrawalFeeMinor)}
               </p>
             </div>
@@ -178,7 +232,7 @@ export function WithdrawModal({
                 <button
                   type="button"
                   onClick={() => setChannel('MTN_MOMO')}
-                  className={`flex flex-col items-center gap-2 rounded-2xl border p-3 text-xs font-bold transition-all ${
+                  className={`flex flex-col items-center gap-2 rounded-2xl border p-3 text-xs font-bold transition-[border-color,background-color,color] ${
                     channel === 'MTN_MOMO'
                       ? 'border-[var(--brand)] bg-[var(--brand-tint)]/60 text-[var(--ink)]'
                       : 'border-[var(--border)] bg-[var(--bg)] text-[var(--ink-muted)]'
@@ -190,7 +244,7 @@ export function WithdrawModal({
                 <button
                   type="button"
                   onClick={() => setChannel('TELECEL_CASH')}
-                  className={`flex flex-col items-center gap-2 rounded-2xl border p-3 text-xs font-bold transition-all ${
+                  className={`flex flex-col items-center gap-2 rounded-2xl border p-3 text-xs font-bold transition-[border-color,background-color,color] ${
                     channel === 'TELECEL_CASH'
                       ? 'border-[var(--brand)] bg-[var(--brand-tint)]/60 text-[var(--ink)]'
                       : 'border-[var(--border)] bg-[var(--bg)] text-[var(--ink-muted)]'
@@ -278,7 +332,9 @@ export function WithdrawModal({
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-[var(--ink-muted)]">Network fee</span>
-                <span className="font-semibold text-[var(--ok)]">GH₵0.00</span>
+                <span className="font-semibold text-[var(--ok)] tabular-nums">
+                  {formatMinorCurrency(MOCK_WITHDRAWAL_CONFIG.withdrawalFeeMinor)}
+                </span>
               </div>
             </div>
             <p className="rounded-xl bg-[var(--warn-tint)] px-3.5 py-2 text-[11px] font-medium text-[var(--warn)]">
@@ -340,6 +396,7 @@ export function WithdrawModal({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
