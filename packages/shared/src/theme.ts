@@ -14,6 +14,10 @@ export function getStoredTheme(): ThemeMode {
 export function applyTheme(theme: ThemeMode): void {
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute('content', theme === 'dark' ? '#090b10' : '#fffdf5');
+  }
 }
 
 export function updateTheme(theme: ThemeMode): void {

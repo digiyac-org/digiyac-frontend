@@ -3,7 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#101b33" />
+    <meta name="theme-color" content="#fffdf5" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('digiyac.theme.v1') === 'dark' ? 'dark' : 'light';
+          document.documentElement.dataset.theme = t;
+          document.documentElement.style.colorScheme = t;
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute('content', t === 'dark' ? '#090b10' : '#fffdf5');
+        } catch (e) {}
+      })();
+    </script>
     <meta
       name="description"
       content="DIGIYAC connects senders and recipients with verified couriers for fast, geofenced local package delivery in Takoradi, Ghana, with escrow-protected fees and OTP handoff."
