@@ -275,7 +275,7 @@ export function InterCityCorridorSection({ onBooked }: InterCityCorridorSectionP
           <button
             type="submit"
             disabled={booking}
-            className="pressable min-h-10 w-full rounded-full bg-[#6b4ce6] px-5 py-2 text-xs font-bold text-white hover:bg-[#5638d1] disabled:opacity-50"
+            className="pressable min-h-10 w-full rounded-full bg-[#7356ed] px-5 py-2 text-xs font-bold text-white hover:bg-[#5d43df] disabled:opacity-50"
           >
             {booking ? 'Booking slot...' : 'Confirm inter-city escrow booking'}
           </button>

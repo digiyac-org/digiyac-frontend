@@ -138,7 +138,19 @@ export function ParcelPhotoPicker({
           onClick={() => inputRef.current?.click()}
           className="pressable flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-xs font-semibold text-[var(--ink)] hover:border-[var(--brand)] disabled:opacity-50"
         >
-          <span aria-hidden="true">📷</span>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-4 w-4 text-[var(--brand-ink)]"
+            aria-hidden="true"
+          >
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+            <circle cx="12" cy="13" r="4" />
+          </svg>
           <span>Select or take a parcel photo</span>
         </button>
       )}
