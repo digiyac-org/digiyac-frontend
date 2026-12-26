@@ -15,6 +15,8 @@ import {
 } from '@digiyac/shared';
 import { CampusMap } from '../components/CampusMap';
 import { LocationSearchInput } from '../components/LocationSearchInput';
+import { ParcelPhotoPicker, type SelectedParcelPhoto } from '../components/ParcelPhotoPicker';
+import { ProhibitedItemsAttestation } from '../components/ProhibitedItemsAttestation';
 import { useSession } from '../hooks/useSession';
 
 interface SendPackagePageProps {
@@ -57,6 +59,9 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
   const [receiverPhone, setReceiverPhone] = useState(prefill?.receiverPhone ?? '');
   const [packageDescription, setPackageDescription] = useState(prefill?.presetDescription ?? '');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>(prefill?.paymentMode ?? 'ESCROW');
+  const [prohibitedItemsConfirmed, setProhibitedItemsConfirmed] = useState(false);
+  const [attestationError, setAttestationError] = useState<string | null>(null);
+  const [parcelPhoto, setParcelPhoto] = useState<SelectedParcelPhoto | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -169,6 +174,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
 
     if (!session) {
@@ -176,6 +182,14 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
       return;
     }
 
+    if (!prohibitedItemsConfirmed) {
+      setAttestationError(
+        'Please confirm the parcel contains no prohibited items before sending.',
+      );
+      return;
+    }
+
+    setAttestationError(null);
     setSubmitting(true);
     try {
       const res = await api.deliveries.create({
@@ -249,6 +263,9 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
     setReceiverName('');
     setReceiverPhone('');
     setPackageDescription('');
+    setProhibitedItemsConfirmed(false);
+    setAttestationError(null);
+    setParcelPhoto(null);
   }
 
   if (createdOrder && liveOrder) {
@@ -896,6 +913,25 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
             </div>
           </div>
 
+          <ParcelPhotoPicker
+            id="local-parcel-photo"
+            value={parcelPhoto}
+            onChange={setParcelPhoto}
+            disabled={submitting}
+          />
+
+          <ProhibitedItemsAttestation
+            id="local-prohibited-items"
+            context="local"
+            checked={prohibitedItemsConfirmed}
+            error={attestationError}
+            disabled={submitting}
+            onChange={(next) => {
+              setProhibitedItemsConfirmed(next);
+              if (next) setAttestationError(null);
+            }}
+          />
+
           {error && (
             <div role="alert" className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-tint)] px-3.5 py-2.5 text-xs font-semibold text-[var(--danger)]">
               {error}
@@ -905,7 +941,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
           <button
             type="submit"
             disabled={submitting}
-            className="pressable min-h-12 w-full rounded-full bg-[#7356ed] px-6 py-3 text-sm font-bold text-[#0b2230] tabular-nums hover:bg-[#5d43df] disabled:opacity-60"
+            className="pressable min-h-12 w-full rounded-full bg-[#6b4ce6] px-6 py-3 text-sm font-bold text-white tabular-nums hover:bg-[#5638d1] disabled:opacity-60"
           >
             {submitting
               ? 'Creating delivery...'

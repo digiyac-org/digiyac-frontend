@@ -31,6 +31,7 @@ export function TravelerTripsCard({ universityId }: TravelerTripsCardProps) {
   const [askingGhs, setAskingGhs] = useState('40');
   const [transportNote, setTransportNote] = useState('VIP Bus');
   const [busy, setBusy] = useState(false);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -83,10 +84,14 @@ export function TravelerTripsCard({ universityId }: TravelerTripsCardProps) {
   }
 
   async function handleCancel(tripId: string) {
+    if (busy) return;
     setBusy(true);
     setError(null);
+    setSuccess(null);
     try {
       await api.corridor.cancelTrip(tripId);
+      setConfirmCancelId(null);
+      setSuccess('Traveler trip cancelled.');
       await loadMyTrips();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to cancel trip');
@@ -283,14 +288,35 @@ export function TravelerTripsCard({ universityId }: TravelerTripsCardProps) {
                 </div>
               </div>
               {trip.status === 'OPEN' && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleCancel(trip.id)}
-                  className="text-[11px] font-semibold text-[var(--danger)] hover:underline disabled:opacity-50"
-                >
-                  Cancel
-                </button>
+                confirmCancelId === trip.id ? (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleCancel(trip.id)}
+                      className="rounded-full bg-[var(--danger-tint)] px-2.5 py-1 text-[11px] font-bold text-[var(--danger)] hover:opacity-90 disabled:opacity-50"
+                    >
+                      Confirm cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirmCancelId(null)}
+                      className="text-[11px] font-semibold text-[var(--ink-muted)] hover:underline disabled:opacity-50"
+                    >
+                      Keep trip
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setConfirmCancelId(trip.id)}
+                    className="text-[11px] font-semibold text-[var(--danger)] hover:underline disabled:opacity-50"
+                  >
+                    Cancel trip
+                  </button>
+                )
               )}
             </div>
           ))}

@@ -8,6 +8,8 @@ import {
   type ParcelSize,
   type TravelerTripResponse,
 } from '@digiyac/shared';
+import { ParcelPhotoPicker, type SelectedParcelPhoto } from './ParcelPhotoPicker';
+import { ProhibitedItemsAttestation } from './ProhibitedItemsAttestation';
 
 interface InterCityCorridorSectionProps {
   onBooked?: () => void;
@@ -25,6 +27,8 @@ export function InterCityCorridorSection({ onBooked }: InterCityCorridorSectionP
   const [packageDescription, setPackageDescription] = useState('');
   const [parcelSize, setParcelSize] = useState<ParcelSize>('ENVELOPE');
   const [prohibitedItemsConfirmed, setProhibitedItemsConfirmed] = useState(false);
+  const [attestationError, setAttestationError] = useState<string | null>(null);
+  const [parcelPhoto, setParcelPhoto] = useState<SelectedParcelPhoto | null>(null);
   const [booking, setBooking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<OrderCreatedResponse | null>(null);
@@ -48,16 +52,23 @@ export function InterCityCorridorSection({ onBooked }: InterCityCorridorSectionP
 
   async function handleBook(e: FormEvent) {
     e.preventDefault();
-    if (!selectedTrip) return;
+    if (!selectedTrip || booking) return;
+    if (!prohibitedItemsConfirmed) {
+      setAttestationError(
+        'Please confirm the parcel contains no prohibited items before booking.',
+      );
+      return;
+    }
     setBooking(true);
     setError(null);
+    setAttestationError(null);
     try {
       const res = await api.corridor.bookTrip(selectedTrip.id, {
         receiverName: receiverName.trim(),
         receiverPhone: receiverPhone.trim(),
         packageDescription: packageDescription.trim(),
         parcelSize,
-        prohibitedItemsConfirmed,
+        prohibitedItemsConfirmed: true,
       });
       setReceipt(res.data);
       setSelectedTrip(null);
@@ -65,6 +76,7 @@ export function InterCityCorridorSection({ onBooked }: InterCityCorridorSectionP
       setReceiverPhone('');
       setPackageDescription('');
       setProhibitedItemsConfirmed(false);
+      setParcelPhoto(null);
       await loadTrips(originCity, destinationCity);
       onBooked?.();
     } catch (err) {
@@ -241,23 +253,29 @@ export function InterCityCorridorSection({ onBooked }: InterCityCorridorSectionP
             />
           </div>
 
-          <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3 text-[11px] text-slate-700">
-            <input
-              type="checkbox"
-              required
-              checked={prohibitedItemsConfirmed}
-              onChange={(e) => setProhibitedItemsConfirmed(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-[#0284c7]"
-            />
-            <span>
-              I confirm this parcel contains no prohibited, illegal, cash, or hazardous items, and I will leave it unsealed for quick inspection at pickup.
-            </span>
-          </label>
+          <ParcelPhotoPicker
+            id="corridor-parcel-photo"
+            value={parcelPhoto}
+            onChange={setParcelPhoto}
+            disabled={booking}
+          />
+
+          <ProhibitedItemsAttestation
+            id="corridor-prohibited-items"
+            context="corridor"
+            checked={prohibitedItemsConfirmed}
+            error={attestationError}
+            disabled={booking}
+            onChange={(next) => {
+              setProhibitedItemsConfirmed(next);
+              if (next) setAttestationError(null);
+            }}
+          />
 
           <button
             type="submit"
-            disabled={booking || !prohibitedItemsConfirmed}
-            className="pressable min-h-10 w-full rounded-full bg-[#a9e6ff] px-5 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#8fdcff] disabled:opacity-50"
+            disabled={booking}
+            className="pressable min-h-10 w-full rounded-full bg-[#7356ed] px-5 py-2 text-xs font-bold text-white hover:bg-[#5d43df] disabled:opacity-50"
           >
             {booking ? 'Booking slot...' : 'Confirm inter-city escrow booking'}
           </button>
