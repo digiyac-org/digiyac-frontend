@@ -1,11 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
   api,
   ApiError,
   CAMPUS_LANDMARKS,
   DEFAULT_UNIVERSITY_ID,
-  distanceMeters,
   formatMinorCurrency,
   saveStoredSession,
   type DeliveryOrderResponse,
@@ -92,6 +92,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
   const [photoUrlByOrder, setPhotoUrlByOrder] = useState<Record<string, string>>({});
   const [otpByOrder, setOtpByOrder] = useState<Record<string, string>>({});
   const [busyAction, setBusyAction] = useState(false);
+  const [offerAction, setOfferAction] = useState<'accept' | 'decline' | null>(null);
 
   // Live dispatch presence & offers state (BE-06)
   const [presence, setPresence] = useState<RunnerPresenceResponse | null>(null);
@@ -187,13 +188,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
     return new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          const gps = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          // Keep couriers testing off-campus or via desktop IP geolocation snapped to TTU
-          if (distanceMeters(gps, campusPin) > 3_000) {
-            resolve(campusPin);
-          } else {
-            resolve(gps);
-          }
+          resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         },
         () => resolve(campusPin),
         { enableHighAccuracy: true, timeout: 4000, maximumAge: 15_000 },
@@ -687,8 +682,133 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
       ? Math.min(100, Math.round((Math.abs(wallet.availableBalanceMinor) / wallet.debtLimitMinor) * 100))
       : 0;
 
+  const activeOffers = offers.filter((offer) => Date.parse(offer.expiresAt) > nowMs);
+  const topOffer = presence?.online && activeOffers.length > 0 ? activeOffers[0] : null;
+  const topOfferSecondsLeft = topOffer
+    ? Math.max(0, Math.ceil((Date.parse(topOffer.expiresAt) - nowMs) / 1000))
+    : 0;
+  const topOfferProgressPct = Math.min(100, Math.max(0, (topOfferSecondsLeft / 20) * 100));
+  const topOfferEarningsMinor = topOffer
+    ? topOffer.deliveryFeeMinor - Math.floor((topOffer.deliveryFeeMinor * 2000 + 5000) / 10_000)
+    : 0;
+
+  async function handleOfferAction(kind: 'accept' | 'decline', offer: DispatchOfferResponse) {
+    setOfferAction(kind);
+    try {
+      await runTripAction(async () => {
+        if (kind === 'accept') {
+          await api.deliveries.accept(offer.orderId);
+        } else {
+          await api.dispatch.declineOffer(offer.offerId);
+        }
+        setOffers((prev) => prev.filter((item) => item.offerId !== offer.offerId));
+      });
+    } finally {
+      setOfferAction(null);
+    }
+  }
+
   return (
     <div className="space-y-4">
+      {topOffer &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="incoming-offer-title"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 backdrop-blur-xs sm:items-center"
+          >
+            <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--bg)] shadow-2xl">
+              <div className="h-1.5 w-full bg-[var(--surface-2)]">
+                <div
+                  className="h-full bg-[#7356ed] transition-[width] duration-1000 ease-linear"
+                  style={{ width: `${topOfferProgressPct}%` }}
+                />
+              </div>
+
+              <div className="space-y-4 p-5 sm:p-6">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="relative flex h-2.5 w-2.5">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#7356ed] opacity-75 motion-reduce:animate-none" />
+                      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#7356ed]" />
+                    </span>
+                    <span id="incoming-offer-title" className="text-xs font-bold uppercase tracking-wider text-[var(--ink)]">
+                      Incoming Delivery Offer
+                    </span>
+                    {activeOffers.length > 1 && (
+                      <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-bold text-[var(--ink-muted)] tabular-nums">
+                        +{activeOffers.length - 1} more
+                      </span>
+                    )}
+                  </div>
+                  <span className="shrink-0 rounded-full bg-[#2b2046] px-2.5 py-1 text-xs font-bold text-white tabular-nums">
+                    {topOfferSecondsLeft}s left
+                  </span>
+                </div>
+
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--ink-muted)]">Courier Earnings (80%)</span>
+                    <span className="rounded-full border border-[var(--border)] bg-[var(--bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--ink)]">
+                      {topOffer.paymentMode === 'ESCROW' ? 'ESCROW' : 'PAY ON DELIVERY'}
+                    </span>
+                  </div>
+                  <div className="font-display mt-1 text-3xl font-extrabold text-[var(--ink)] tabular-nums">
+                    {formatMinorCurrency(topOfferEarningsMinor, 'GHS')}
+                  </div>
+                  <div className="mt-1 text-xs text-[var(--ink-muted)] tabular-nums">
+                    Total delivery fee: {formatMinorCurrency(topOffer.deliveryFeeMinor, 'GHS')} ·{' '}
+                    {Math.round(topOffer.distanceMeters)}m away
+                  </div>
+                </div>
+
+                <div className="space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 text-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-xs font-semibold text-[var(--ink-muted)]">Route</span>
+                    <span className="text-right font-bold text-[var(--ink)]">
+                      {topOffer.pickupLabel} to {topOffer.dropoffLabel}
+                    </span>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-xs font-semibold text-[var(--ink-muted)]">Package</span>
+                    <span className="text-right text-xs font-semibold text-[var(--ink)]">
+                      {topOffer.packageDescription}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs font-semibold text-[var(--ink-muted)]">Tracking</span>
+                    <span className="text-xs font-semibold text-[var(--ink-muted)] tabular-nums">
+                      {topOffer.trackingCode}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => void handleOfferAction('decline', topOffer)}
+                    className="pressable hover-surface min-h-12 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-semibold text-[var(--ink)] disabled:opacity-50"
+                  >
+                    {offerAction === 'decline' ? 'Declining...' : 'Decline'}
+                  </button>
+                  <button
+                    type="button"
+                    autoFocus
+                    disabled={busyAction}
+                    onClick={() => void handleOfferAction('accept', topOffer)}
+                    className="pressable min-h-12 rounded-full bg-[#7356ed] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#5d43df] disabled:opacity-50"
+                  >
+                    {offerAction === 'accept' ? 'Accepting...' : 'Accept delivery'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
       {error && (
         <div role="alert" className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-tint)] px-3 py-2 text-xs font-medium text-[var(--danger)]">
           {error}
@@ -750,7 +870,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                   <h2 className="text-sm font-semibold text-[var(--ink)]">Live Dispatch Radar</h2>
                   <p className="text-xs text-[var(--ink-muted)]">
                     {presence?.online
-                      ? 'Online in Takoradi. Receiving nearby 20-second parcel offers.'
+                      ? 'Online and ready. Receiving nearby 20-second delivery offers.'
                       : 'Go online to share your location and receive live offers.'}
                   </p>
                 </div>
@@ -774,12 +894,12 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                 </div>
               )}
 
-              {presence?.online && offers.length > 0 && (
+              {presence?.online && activeOffers.length > 0 && (
                 <div className="space-y-2 border-t border-[var(--border)] pt-3">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
-                    Incoming Offers ({offers.length})
+                    Incoming Offers ({activeOffers.length})
                   </div>
-                  {offers.map((offer) => {
+                  {activeOffers.map((offer) => {
                     const secondsLeft = Math.max(0, Math.ceil((Date.parse(offer.expiresAt) - nowMs) / 1000));
                     return (
                       <div
@@ -807,28 +927,18 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                           <button
                             type="button"
                             disabled={busyAction}
-                            onClick={() =>
-                              void runTripAction(async () => {
-                                await api.deliveries.accept(offer.orderId);
-                                setOffers((prev) => prev.filter((item) => item.offerId !== offer.offerId));
-                              })
-                            }
-                            className="pressable flex-1 rounded-full bg-[#7356ed] py-2 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df] disabled:opacity-50"
+                            onClick={() => void handleOfferAction('accept', offer)}
+                            className="pressable flex-1 rounded-full bg-[#7356ed] py-2 text-xs font-bold text-white hover:bg-[#5d43df] disabled:opacity-50"
                           >
-                            Accept delivery
+                            {offerAction === 'accept' ? 'Accepting...' : 'Accept delivery'}
                           </button>
                           <button
                             type="button"
                             disabled={busyAction}
-                            onClick={() =>
-                              void runTripAction(async () => {
-                                await api.dispatch.declineOffer(offer.offerId);
-                                setOffers((prev) => prev.filter((item) => item.offerId !== offer.offerId));
-                              })
-                            }
+                            onClick={() => void handleOfferAction('decline', offer)}
                             className="pressable rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-xs font-semibold text-[var(--ink)] disabled:opacity-50"
                           >
-                            Decline
+                            {offerAction === 'decline' ? 'Declining...' : 'Decline'}
                           </button>
                         </div>
                       </div>
