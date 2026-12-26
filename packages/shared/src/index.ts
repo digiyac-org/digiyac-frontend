@@ -502,6 +502,17 @@ export interface BookCorridorTripRequest {
 
 const SESSION_STORAGE_KEY = 'digiyac.auth.session.v1';
 const SESSION_EVENT = 'digiyac:session';
+const ORDER_CHAT_STORAGE_PREFIX = 'digiyac.orderChat.v1.';
+const SAVED_PLACES_STORAGE_PREFIX = 'digiyac.savedPlaces.v1.';
+const UUID_PARAM_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function encodeUuidParam(id: string, label = 'orderId'): string {
+  const trimmed = typeof id === 'string' ? id.trim() : '';
+  if (!UUID_PARAM_REGEX.test(trimmed)) {
+    throw new Error(`Invalid ${label} format`);
+  }
+  return encodeURIComponent(trimmed);
+}
 
 export function getStoredSession(): AuthTokenResponse | null {
   try {
@@ -519,7 +530,24 @@ export function saveStoredSession(session: AuthTokenResponse): void {
 }
 
 export function clearStoredSession(): void {
-  window.localStorage.removeItem(SESSION_STORAGE_KEY);
+  try {
+    window.localStorage.removeItem(SESSION_STORAGE_KEY);
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (
+        key &&
+        (key.startsWith(ORDER_CHAT_STORAGE_PREFIX) || key.startsWith(SAVED_PLACES_STORAGE_PREFIX))
+      ) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage errors in restricted browsing contexts
+  }
   window.dispatchEvent(new CustomEvent(SESSION_EVENT));
 }
 
@@ -667,40 +695,49 @@ export const api = {
       fetchApi<PublicTrackingResponse>(`/api/v1/deliveries/track/${encodeURIComponent(trackingCode)}`),
     myOrders: () => fetchApi<DeliveryOrderResponse[]>('/api/v1/deliveries/my'),
     runnerActive: () => fetchApi<DeliveryOrderResponse[]>('/api/v1/deliveries/runner/active'),
-    getById: (orderId: string) => fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}`),
+    getById: (orderId: string) =>
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${encodeUuidParam(orderId)}`),
     confirmEscrow: (orderId: string) =>
-      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/confirm-escrow`, { method: 'POST' }),
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${encodeUuidParam(orderId)}/confirm-escrow`, {
+        method: 'POST',
+      }),
     payEscrow: (orderId: string) =>
-      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/pay-escrow`, { method: 'POST' }),
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${encodeUuidParam(orderId)}/pay-escrow`, {
+        method: 'POST',
+      }),
     accept: (orderId: string) =>
-      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/accept`, { method: 'POST' }),
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${encodeUuidParam(orderId)}/accept`, {
+        method: 'POST',
+      }),
     arrivePickup: (orderId: string, body: GeoLocationRequest) =>
-      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/arrive-pickup`, {
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${encodeUuidParam(orderId)}/arrive-pickup`, {
         method: 'POST',
         body: JSON.stringify(body),
       }),
     confirmPickup: (orderId: string, body: ConfirmPickupRequest) =>
-      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/pickup`, {
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${encodeUuidParam(orderId)}/pickup`, {
         method: 'POST',
         body: JSON.stringify(body),
       }),
     arriveDropoff: (orderId: string, body: GeoLocationRequest) =>
-      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/arrive-dropoff`, {
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${encodeUuidParam(orderId)}/arrive-dropoff`, {
         method: 'POST',
         body: JSON.stringify(body),
       }),
     complete: (orderId: string, body: CompleteDeliveryRequest) =>
-      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/complete`, {
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${encodeUuidParam(orderId)}/complete`, {
         method: 'POST',
         body: JSON.stringify(body),
       }),
     dispute: (orderId: string, body: DisputeOrderRequest) =>
-      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/dispute`, {
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${encodeUuidParam(orderId)}/dispute`, {
         method: 'POST',
         body: JSON.stringify(body),
       }),
     cancel: (orderId: string) =>
-      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/cancel`, { method: 'POST' }),
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${encodeUuidParam(orderId)}/cancel`, {
+        method: 'POST',
+      }),
   },
   wallets: {
     me: (currency = 'GHS') =>
@@ -724,16 +761,18 @@ export const api = {
     fundOrderEscrow: (
       orderId: string,
       body: Omit<InitializePaymentRequest, 'purpose' | 'deliveryOrderId'>,
-    ) =>
-      fetchApi<PaymentTransactionResponse>(`/api/v1/payments/escrow/${encodeURIComponent(orderId)}`, {
+    ) => {
+      const safeOrderId = encodeUuidParam(orderId);
+      return fetchApi<PaymentTransactionResponse>(`/api/v1/payments/escrow/${safeOrderId}`, {
         method: 'POST',
-        body: JSON.stringify({ ...body, purpose: 'ORDER_ESCROW', deliveryOrderId: orderId }),
-      }),
+        body: JSON.stringify({ ...body, purpose: 'ORDER_ESCROW', deliveryOrderId: orderId.trim() }),
+      });
+    },
     verify: (reference: string) =>
       fetchApi<PaymentTransactionResponse>(`/api/v1/payments/verify/${encodeURIComponent(reference)}`),
     my: () => fetchApi<PaymentTransactionResponse[]>('/api/v1/payments/my'),
     latestEscrow: (orderId: string) =>
-      fetchApi<PaymentTransactionResponse>(`/api/v1/payments/escrow/${encodeURIComponent(orderId)}`),
+      fetchApi<PaymentTransactionResponse>(`/api/v1/payments/escrow/${encodeUuidParam(orderId)}`),
     getByReference: (reference: string) =>
       fetchApi<PaymentTransactionResponse>(`/api/v1/payments/${encodeURIComponent(reference)}`),
   },

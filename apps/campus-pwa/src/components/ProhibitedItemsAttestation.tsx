@@ -61,7 +61,7 @@ export function ProhibitedItemsAttestation({
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${policyId} ${errorId}` : policyId}
           onChange={(e) => onChange(e.target.checked)}
-          className="mt-0.5 h-4 w-4 shrink-0 accent-[#6b4ce6]"
+          className="mt-0.5 h-4 w-4 shrink-0 accent-[#7356ed]"
         />
         <span>
           {context === 'corridor'
