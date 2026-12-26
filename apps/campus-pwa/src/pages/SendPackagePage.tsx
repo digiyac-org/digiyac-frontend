@@ -214,24 +214,6 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
     }
   }
 
-  async function handlePayEscrow() {
-    if (!liveOrder) return;
-    pollSeqRef.current += 1;
-    setOrderActionBusy(true);
-    setError(null);
-    try {
-      const res = await api.deliveries.payEscrow(liveOrder.id);
-      if (res.data) {
-        pollSeqRef.current += 1;
-        setLiveOrder(res.data);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to confirm escrow payment');
-    } finally {
-      setOrderActionBusy(false);
-    }
-  }
-
   async function handleCancelOrder() {
     if (!liveOrder) return;
     pollSeqRef.current += 1;
@@ -390,16 +372,12 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                 </div>
 
                 <div className="space-y-2.5 pt-1">
-                  <button
-                    type="button"
-                    disabled={orderActionBusy}
-                    onClick={() => void handlePayEscrow()}
-                    className="pressable min-h-12 w-full rounded-full bg-[#7356ed] px-5 py-3 text-sm font-bold text-white tabular-nums hover:bg-[#5d43df] disabled:opacity-60"
+                  <Link
+                    to={`/checkout/${order.id}`}
+                    className="pressable flex min-h-12 w-full items-center justify-center rounded-full bg-[#7356ed] px-5 py-3 text-center text-sm font-bold text-white tabular-nums hover:bg-[#5d43df]"
                   >
-                    {orderActionBusy
-                      ? 'Confirming escrow...'
-                      : `Pay ${formatMinorCurrency(order.deliveryFeeMinor, order.currency)} & find courier`}
-                  </button>
+                    {`Pay ${formatMinorCurrency(order.deliveryFeeMinor, order.currency)} with Paystack`}
+                  </Link>
 
                   <button
                     type="button"

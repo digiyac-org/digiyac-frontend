@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   api,
@@ -18,7 +18,7 @@ import {
 } from '../components/PaymentMethodIcons';
 import { Seo } from '../components/Seo';
 import { useSession } from '../hooks/useSession';
-import { formatGhanaPhoneInput, isValidGhanaPhone } from '../lib/fintechMock';
+import { formatGhanaPhoneInput, isValidGhanaPhone, parseMajorToMinor } from '../lib/fintechMock';
 
 const PAYMENT_OPTIONS: Array<{
   id: PaymentChannel;
@@ -52,25 +52,32 @@ const PAYMENT_OPTIONS: Array<{
   },
 ];
 
+function isPaymentSettled(status: PaystackPaymentStatus): boolean {
+  return status === 'SUCCESS' || status === 'CREDITED_TO_WALLET';
+}
+
+function paymentStatusLabel(status: PaystackPaymentStatus): string {
+  if (status === 'CREDITED_TO_WALLET') return 'Credited to Wallet';
+  return status;
+}
+
 function paymentStatusBadgeClass(status: PaystackPaymentStatus): string {
-  if (status === 'SUCCESS') return 'bg-[var(--ok-tint)] text-[var(--ok)]';
+  if (isPaymentSettled(status)) return 'bg-[var(--ok-tint)] text-[var(--ok)]';
   if (status === 'PENDING' || status === 'INITIALIZED') return 'bg-[var(--warn-tint)] text-[var(--warn)]';
   return 'bg-[var(--danger-tint)] text-[var(--danger)]';
 }
 
-function isUuid(value: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.trim());
+function isSafeHttpsUrl(url: string | null | undefined): url is string {
+  if (!url) return false;
+  try {
+    return new URL(url).protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
-/** Exact integer pesewa conversion avoiding floating-point drift (e.g. "19.99" -> 1999). */
-function parseGhsToMinor(raw: string): number {
-  const cleaned = raw.trim().replace(/[^0-9.]/g, '');
-  if (!cleaned) return 0;
-  const [wholePart = '0', fracPart = ''] = cleaned.split('.');
-  const whole = Number.parseInt(wholePart || '0', 10);
-  const frac = Number.parseInt((fracPart + '00').slice(0, 2), 10);
-  if (!Number.isFinite(whole) || !Number.isFinite(frac)) return 0;
-  return whole * 100 + frac;
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.trim());
 }
 
 interface CheckoutPageProps {
@@ -105,6 +112,15 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
   const [verifyingRef, setVerifyingRef] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
+  const copyTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current !== null) {
+        window.clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (session?.user.email && !email) setEmail(session.user.email);
@@ -193,9 +209,9 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
     };
   }, [session?.user.id, purpose, selectedOrderId, activePayment?.reference]);
 
-  const topUpAmountMinor = parseGhsToMinor(amountGhs);
+  const parsedTopUpMinor = parseMajorToMinor(amountGhs);
   const payableMinor =
-    purpose === 'WALLET_TOPUP' ? topUpAmountMinor : (selectedOrder?.deliveryFeeMinor ?? 0);
+    purpose === 'WALLET_TOPUP' ? (parsedTopUpMinor ?? 0) : (selectedOrder?.deliveryFeeMinor ?? 0);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -213,8 +229,8 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
     }
 
     if (purpose === 'WALLET_TOPUP') {
-      if (!Number.isInteger(topUpAmountMinor) || topUpAmountMinor < 100) {
-        setError('Minimum wallet top-up amount is GH₵1.00 (100 pesewas).');
+      if (parsedTopUpMinor === null || parsedTopUpMinor < 100) {
+        setError('Enter a valid wallet top-up amount of at least GH₵1.00 (up to 2 decimal places).');
         return;
       }
     } else if (!selectedOrderId) {
@@ -228,7 +244,7 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
         channel,
         email: email.trim().toLowerCase(),
         phoneNumber: channel !== 'CARD' ? phone.replace(/\s+/g, '') : undefined,
-        amountMinor: purpose === 'WALLET_TOPUP' ? topUpAmountMinor : undefined,
+        amountMinor: purpose === 'WALLET_TOPUP' ? (parsedTopUpMinor ?? undefined) : undefined,
       };
       const res =
         purpose === 'WALLET_TOPUP'
@@ -266,7 +282,13 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
     try {
       await navigator.clipboard.writeText(reference);
       setCopiedRef(true);
-      window.setTimeout(() => setCopiedRef(false), 1800);
+      if (copyTimeoutRef.current !== null) {
+        window.clearTimeout(copyTimeoutRef.current);
+      }
+      copyTimeoutRef.current = window.setTimeout(() => {
+        setCopiedRef(false);
+        copyTimeoutRef.current = null;
+      }, 1800);
     } catch {
       // ignore clipboard restrictions
     }
@@ -276,7 +298,7 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
     return (
       <>
         <Seo
-          title="Paystack Checkout — Sign In Required"
+          title="Paystack Checkout | Sign In Required"
           description="Sign in to top up your DIGIYAC GHS wallet or fund delivery escrow via Paystack Ghana Mobile Money and Cards."
           path="/checkout"
           noindex
@@ -304,7 +326,7 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
   return (
     <>
       <Seo
-        title="Checkout — Paystack Test Mode"
+        title="Checkout | Paystack Test Mode"
         description="Fund your DIGIYAC GHS wallet or delivery escrow with MTN MoMo, Telecel Cash, AT Money, or Visa/Mastercard via Paystack Test Mode."
         path="/checkout"
         noindex
@@ -325,7 +347,7 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
             </div>
             <div className="min-w-0">
               <div className="truncate text-[11px] font-semibold text-[var(--ink-muted)]">
-                Connected to BE-08 Paystack Test Mode API
+                Paystack Ghana MoMo &amp; Card Checkout
               </div>
               <div className="font-display truncate text-sm font-extrabold text-[var(--ink)] sm:text-base">
                 DIGIYAC Delivery (GH)
@@ -361,26 +383,31 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
                     activePayment.status,
                   )}`}
                 >
-                  {activePayment.status}
+                  {paymentStatusLabel(activePayment.status)}
                 </span>
                 <h2 className="font-display mt-2 text-xl font-extrabold text-[var(--ink)]">
-                  {activePayment.status === 'SUCCESS'
-                    ? activePayment.purpose === 'WALLET_TOPUP'
-                      ? 'Wallet Top-Up Verified & Credited'
-                      : 'Order Escrow Verified & Funded'
-                    : activePayment.status === 'FAILED' || activePayment.status === 'ABANDONED'
-                      ? 'Payment Not Completed'
-                      : activePayment.channel === 'CARD'
-                        ? 'Complete Card Payment on Paystack'
-                        : 'Authorize Mobile Money Prompt'}
+                  {activePayment.status === 'CREDITED_TO_WALLET'
+                    ? 'Payment Credited to Wallet'
+                    : activePayment.status === 'SUCCESS'
+                      ? activePayment.purpose === 'WALLET_TOPUP'
+                        ? 'Wallet Top-Up Verified & Credited'
+                        : 'Order Escrow Verified & Funded'
+                      : activePayment.status === 'FAILED' || activePayment.status === 'ABANDONED'
+                        ? 'Payment Not Completed'
+                        : activePayment.channel === 'CARD'
+                          ? 'Complete Card Payment on Paystack'
+                          : 'Authorize Mobile Money Prompt'}
                 </h2>
                 <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                  {activePayment.displayText ||
-                    activePayment.failureReason ||
-                    activePayment.gatewayResponse ||
-                    (activePayment.channel === 'CARD'
-                      ? 'Open the Paystack hosted checkout page below, then click Verify payment status.'
-                      : 'Approve the prompt on your handset, then click Verify payment status.')}
+                  {activePayment.status === 'CREDITED_TO_WALLET'
+                    ? activePayment.displayText ||
+                      'This order was already funded or cancelled, so your funds were safely added to your DIGIYAC wallet.'
+                    : activePayment.displayText ||
+                      activePayment.failureReason ||
+                      activePayment.gatewayResponse ||
+                      (activePayment.channel === 'CARD'
+                        ? 'Open the Paystack hosted checkout page below, then click Verify payment status.'
+                        : 'Approve the prompt on your handset, then click Verify payment status.')}
                 </p>
               </div>
               <div className="font-display text-2xl font-extrabold text-[var(--ink)] tabular-nums">
@@ -394,7 +421,7 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
                 <button
                   type="button"
                   onClick={() => void handleCopyRef(activePayment.reference)}
-                  className="font-mono font-bold text-[var(--brand-ink)] hover:underline"
+                  className="break-all text-left font-mono font-bold text-[var(--brand-ink)] hover:underline"
                 >
                   {activePayment.reference} {copiedRef ? '(Copied)' : ''}
                 </button>
@@ -414,18 +441,19 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2.5">
-              {activePayment.authorizationUrl && activePayment.status !== 'SUCCESS' && (
-                <a
-                  href={activePayment.authorizationUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="pressable inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--brand)] px-6 text-xs font-extrabold text-white hover:bg-[var(--brand-hover)]"
-                >
-                  Open Paystack Checkout ↗
-                </a>
-              )}
+              {isSafeHttpsUrl(activePayment.authorizationUrl) &&
+                !isPaymentSettled(activePayment.status) && (
+                  <a
+                    href={activePayment.authorizationUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="pressable inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--brand)] px-6 text-xs font-extrabold text-white hover:bg-[var(--brand-hover)]"
+                  >
+                    Open Paystack Checkout ↗
+                  </a>
+                )}
 
-              {activePayment.status !== 'SUCCESS' && (
+              {!isPaymentSettled(activePayment.status) && (
                 <button
                   type="button"
                   disabled={verifyingRef === activePayment.reference}
@@ -436,6 +464,15 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
                     ? 'Verifying with Paystack...'
                     : 'Verify payment status'}
                 </button>
+              )}
+
+              {activePayment.status === 'CREDITED_TO_WALLET' && (
+                <Link
+                  to="/wallet"
+                  className="pressable inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--brand)] px-6 text-xs font-extrabold text-white hover:bg-[var(--brand-hover)]"
+                >
+                  Open wallet
+                </Link>
               )}
 
               {activePayment.status === 'SUCCESS' && activePayment.deliveryOrderId && (
@@ -574,7 +611,7 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[11px]">
                         <span className="text-[var(--ink-muted)]">
                           Latest escrow attempt:{' '}
-                          <span className="font-mono font-bold text-[var(--ink)]">
+                          <span className="break-all font-mono font-bold text-[var(--ink)]">
                             {latestEscrowPayment.reference}
                           </span>
                         </span>
@@ -583,7 +620,7 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
                             latestEscrowPayment.status,
                           )}`}
                         >
-                          {latestEscrowPayment.status}
+                          {paymentStatusLabel(latestEscrowPayment.status)}
                         </span>
                       </div>
                     )}
@@ -780,7 +817,7 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
                   <tbody className="divide-y divide-[var(--border)]">
                     {history.map((tx) => (
                       <tr key={tx.id} className="text-[var(--ink)]">
-                        <td className="px-4 py-3 font-mono text-[11px] font-bold text-[var(--brand-ink)]">
+                        <td className="break-all px-4 py-3 font-mono text-[11px] font-bold text-[var(--brand-ink)]">
                           {tx.reference}
                         </td>
                         <td className="px-4 py-3 font-semibold">{tx.purpose}</td>
@@ -794,11 +831,11 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
                               tx.status,
                             )}`}
                           >
-                            {tx.status}
+                            {paymentStatusLabel(tx.status)}
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right">
-                          {tx.status !== 'SUCCESS' ? (
+                          {!isPaymentSettled(tx.status) ? (
                             <button
                               type="button"
                               disabled={verifyingRef === tx.reference}
@@ -808,7 +845,9 @@ export function CheckoutPage({ onRequireAuth }: CheckoutPageProps) {
                               {verifyingRef === tx.reference ? 'Checking...' : 'Verify'}
                             </button>
                           ) : (
-                            <span className="font-semibold text-[var(--ok)]">Settled</span>
+                            <span className="font-semibold text-[var(--ok)]">
+                              {tx.status === 'CREDITED_TO_WALLET' ? 'Credited to Wallet' : 'Settled'}
+                            </span>
                           )}
                         </td>
                       </tr>

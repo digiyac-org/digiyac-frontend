@@ -285,7 +285,13 @@ export type PaymentPurpose = 'WALLET_TOPUP' | 'ORDER_ESCROW';
 
 export type PaymentChannel = 'MTN_MOMO' | 'TELECEL_CASH' | 'AT_MONEY' | 'CARD';
 
-export type PaystackPaymentStatus = 'INITIALIZED' | 'PENDING' | 'SUCCESS' | 'FAILED' | 'ABANDONED';
+export type PaystackPaymentStatus =
+  | 'INITIALIZED'
+  | 'PENDING'
+  | 'SUCCESS'
+  | 'CREDITED_TO_WALLET'
+  | 'FAILED'
+  | 'ABANDONED';
 
 export interface InitializePaymentRequest {
   purpose: PaymentPurpose;
@@ -706,13 +712,11 @@ export const api = {
       fetchApi<PaymentTransactionResponse>('/api/v1/payments/initialize', {
         method: 'POST',
         body: JSON.stringify(body),
-        skipSessionClearOn401: true,
       }),
     walletTopUp: (body: Omit<InitializePaymentRequest, 'purpose' | 'deliveryOrderId'>) =>
       fetchApi<PaymentTransactionResponse>('/api/v1/payments/wallet-topup', {
         method: 'POST',
         body: JSON.stringify({ ...body, purpose: 'WALLET_TOPUP' }),
-        skipSessionClearOn401: true,
       }),
     fundOrderEscrow: (
       orderId: string,
@@ -721,24 +725,14 @@ export const api = {
       fetchApi<PaymentTransactionResponse>(`/api/v1/payments/escrow/${encodeURIComponent(orderId)}`, {
         method: 'POST',
         body: JSON.stringify({ ...body, purpose: 'ORDER_ESCROW', deliveryOrderId: orderId }),
-        skipSessionClearOn401: true,
       }),
     verify: (reference: string) =>
-      fetchApi<PaymentTransactionResponse>(`/api/v1/payments/verify/${encodeURIComponent(reference)}`, {
-        skipSessionClearOn401: true,
-      }),
-    my: () =>
-      fetchApi<PaymentTransactionResponse[]>('/api/v1/payments/my', {
-        skipSessionClearOn401: true,
-      }),
+      fetchApi<PaymentTransactionResponse>(`/api/v1/payments/verify/${encodeURIComponent(reference)}`),
+    my: () => fetchApi<PaymentTransactionResponse[]>('/api/v1/payments/my'),
     latestEscrow: (orderId: string) =>
-      fetchApi<PaymentTransactionResponse>(`/api/v1/payments/escrow/${encodeURIComponent(orderId)}`, {
-        skipSessionClearOn401: true,
-      }),
+      fetchApi<PaymentTransactionResponse>(`/api/v1/payments/escrow/${encodeURIComponent(orderId)}`),
     getByReference: (reference: string) =>
-      fetchApi<PaymentTransactionResponse>(`/api/v1/payments/${encodeURIComponent(reference)}`, {
-        skipSessionClearOn401: true,
-      }),
+      fetchApi<PaymentTransactionResponse>(`/api/v1/payments/${encodeURIComponent(reference)}`),
   },
   payouts: {
     registerRecipient: (body: RegisterPayoutRecipientRequest) =>
