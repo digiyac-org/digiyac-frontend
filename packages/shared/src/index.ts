@@ -281,6 +281,94 @@ export interface WalletTransactionResponse {
   createdAt: string;
 }
 
+export type PaymentPurpose = 'WALLET_TOPUP' | 'ORDER_ESCROW';
+
+export type PaymentChannel = 'MTN_MOMO' | 'TELECEL_CASH' | 'AT_MONEY' | 'CARD';
+
+export type PaystackPaymentStatus =
+  | 'INITIALIZED'
+  | 'PENDING'
+  | 'SUCCESS'
+  | 'CREDITED_TO_WALLET'
+  | 'FAILED'
+  | 'ABANDONED';
+
+export interface InitializePaymentRequest {
+  purpose: PaymentPurpose;
+  channel: PaymentChannel;
+  amountMinor?: number;
+  deliveryOrderId?: string;
+  email?: string;
+  phoneNumber?: string;
+}
+
+export interface PaymentTransactionResponse {
+  id: string;
+  reference: string;
+  purpose: PaymentPurpose;
+  provider: string;
+  channel: PaymentChannel;
+  deliveryOrderId: string | null;
+  amountMinor: number;
+  currency: string;
+  status: PaystackPaymentStatus;
+  authorizationUrl: string | null;
+  accessCode: string | null;
+  providerReference: string | null;
+  displayText: string | null;
+  gatewayResponse: string | null;
+  failureReason: string | null;
+  ledgerEntryId: string | null;
+  verifiedAt: string | null;
+  settledAt: string | null;
+  createdAt: string;
+}
+
+export type PayoutChannel = 'MTN_MOMO' | 'TELECEL_CASH' | 'AT_MONEY';
+
+export type WithdrawalStatus = 'PENDING' | 'PROCESSING' | 'SUCCESS' | 'FAILED' | 'REVERSED';
+
+export interface RegisterPayoutRecipientRequest {
+  channel: PayoutChannel;
+  accountNumber: string;
+  accountName: string;
+}
+
+export interface PayoutRecipientResponse {
+  id: string;
+  channel: PayoutChannel;
+  bankCode: string;
+  accountNumber: string;
+  accountName: string;
+  currency: string;
+  paystackRecipientCode: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface RequestWithdrawalRequest {
+  recipientId: string;
+  amountMinor: number;
+  reason?: string;
+}
+
+export interface PayoutWithdrawalResponse {
+  id: string;
+  reference: string;
+  recipientId: string;
+  amountMinor: number;
+  currency: string;
+  status: WithdrawalStatus;
+  paystackTransferCode: string | null;
+  providerStatus: string | null;
+  reason: string | null;
+  failureReason: string | null;
+  ledgerHoldEntryId: string | null;
+  ledgerFinalEntryId: string | null;
+  completedAt: string | null;
+  createdAt: string;
+}
+
 export interface PlatformFinanceSnapshot {
   currency: string;
   escrowHeldMinor: number;
@@ -618,6 +706,51 @@ export const api = {
       fetchApi<WalletTransactionResponse[]>(`/api/v1/wallets/me/transactions?currency=${encodeURIComponent(currency)}`),
     systemSummary: (currency = 'GHS') =>
       fetchApi<PlatformFinanceSnapshot>(`/api/v1/wallets/system/summary?currency=${encodeURIComponent(currency)}`),
+  },
+  payments: {
+    initialize: (body: InitializePaymentRequest) =>
+      fetchApi<PaymentTransactionResponse>('/api/v1/payments/initialize', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    walletTopUp: (body: Omit<InitializePaymentRequest, 'purpose' | 'deliveryOrderId'>) =>
+      fetchApi<PaymentTransactionResponse>('/api/v1/payments/wallet-topup', {
+        method: 'POST',
+        body: JSON.stringify({ ...body, purpose: 'WALLET_TOPUP' }),
+      }),
+    fundOrderEscrow: (
+      orderId: string,
+      body: Omit<InitializePaymentRequest, 'purpose' | 'deliveryOrderId'>,
+    ) =>
+      fetchApi<PaymentTransactionResponse>(`/api/v1/payments/escrow/${encodeURIComponent(orderId)}`, {
+        method: 'POST',
+        body: JSON.stringify({ ...body, purpose: 'ORDER_ESCROW', deliveryOrderId: orderId }),
+      }),
+    verify: (reference: string) =>
+      fetchApi<PaymentTransactionResponse>(`/api/v1/payments/verify/${encodeURIComponent(reference)}`),
+    my: () => fetchApi<PaymentTransactionResponse[]>('/api/v1/payments/my'),
+    latestEscrow: (orderId: string) =>
+      fetchApi<PaymentTransactionResponse>(`/api/v1/payments/escrow/${encodeURIComponent(orderId)}`),
+    getByReference: (reference: string) =>
+      fetchApi<PaymentTransactionResponse>(`/api/v1/payments/${encodeURIComponent(reference)}`),
+  },
+  payouts: {
+    registerRecipient: (body: RegisterPayoutRecipientRequest) =>
+      fetchApi<PayoutRecipientResponse>('/api/v1/payouts/recipients', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    myRecipients: () => fetchApi<PayoutRecipientResponse[]>('/api/v1/payouts/recipients'),
+    requestWithdrawal: (body: RequestWithdrawalRequest) =>
+      fetchApi<PayoutWithdrawalResponse>('/api/v1/payouts/withdrawals', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    myWithdrawals: () => fetchApi<PayoutWithdrawalResponse[]>('/api/v1/payouts/withdrawals/my'),
+    getWithdrawal: (reference: string) =>
+      fetchApi<PayoutWithdrawalResponse>(`/api/v1/payouts/withdrawals/${encodeURIComponent(reference)}`),
+    verifyWithdrawal: (reference: string) =>
+      fetchApi<PayoutWithdrawalResponse>(`/api/v1/payouts/withdrawals/${encodeURIComponent(reference)}/verify`),
   },
   admin: {
     listRunnerKyc: (status?: RunnerKycStatus) =>

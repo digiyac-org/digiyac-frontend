@@ -67,7 +67,7 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
         <button
           type="button"
           onClick={onRequireAuth}
-          className="pressable mt-5 min-h-11 rounded-full bg-[#7356ed] px-6 py-2.5 text-sm font-bold text-[#0b2230] hover:bg-[#5d43df]"
+          className="pressable mt-5 min-h-11 rounded-full bg-[#7356ed] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#5d43df]"
         >
           Sign in to view activity
         </button>
@@ -108,7 +108,7 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
           </p>
           <Link
             to="/send"
-            className="pressable mt-4 inline-block rounded-full bg-[#7356ed] px-5 py-2.5 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
+            className="pressable mt-4 inline-block rounded-full bg-[#7356ed] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#5d43df]"
           >
             Send a package
           </Link>
@@ -147,6 +147,14 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
                   >
                     Live tracker
                   </Link>
+                  {order.paymentMode === 'ESCROW' && order.status === 'AWAITING_PAYMENT' && (
+                    <Link
+                      to={`/checkout/${order.id}`}
+                      className="pressable rounded-lg bg-[#7356ed] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#5d43df]"
+                    >
+                      Pay escrow
+                    </Link>
+                  )}
                   {order.status !== 'CANCELLED' && order.status !== 'REFUNDED' && (
                     <Link
                       to={`/orders/${order.id}/chat`}
