@@ -193,6 +193,7 @@ export interface CreateDeliveryOrderRequest {
   receiverPhone: string;
   packageDescription: string;
   paymentMode: PaymentMode;
+  prohibitedItemsConfirmed: boolean;
 }
 
 export interface DeliveryOrderResponse {
@@ -217,6 +218,8 @@ export interface DeliveryOrderResponse {
   arrivedDropoffAt: string | null;
   deliveredAt: string | null;
   createdAt: string;
+  prohibitedItemsConfirmed?: boolean;
+  prohibitedItemsConfirmedAt?: string | null;
 }
 
 export interface OrderCreatedResponse {
