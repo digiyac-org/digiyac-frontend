@@ -204,6 +204,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
         receiverPhone,
         packageDescription,
         paymentMode,
+        prohibitedItemsConfirmed: true,
       });
       if (res.data) {
         setCreatedOrder(res.data);
