@@ -661,6 +661,8 @@ export const api = {
     getById: (orderId: string) => fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}`),
     confirmEscrow: (orderId: string) =>
       fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/confirm-escrow`, { method: 'POST' }),
+    payEscrow: (orderId: string) =>
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/pay-escrow`, { method: 'POST' }),
     accept: (orderId: string) =>
       fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${orderId}/accept`, { method: 'POST' }),
     arrivePickup: (orderId: string, body: GeoLocationRequest) =>

@@ -200,13 +200,51 @@ a,
 
   .pressable,
   .sheet-enter,
-  .dash-enter {
+  .dash-enter,
+  .dispatch-radar-ring,
+  .dispatch-scan-bar {
     animation: none;
     transition: opacity 150ms ease;
   }
 
   .pressable:active:not(:disabled) {
     transform: none;
+  }
+}
+
+.dispatch-radar-ring {
+  animation: dispatchRadarPulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.dispatch-radar-ring--delay {
+  animation-delay: 1.2s;
+}
+
+@keyframes dispatchRadarPulse {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.72);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+}
+
+.dispatch-scan-bar {
+  animation: dispatchScanSweep 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+@keyframes dispatchScanSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(320%);
   }
 }
 
