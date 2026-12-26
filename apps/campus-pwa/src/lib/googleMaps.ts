@@ -41,7 +41,7 @@ export interface GoogleMapsNamespace {
     strokeWeight: number;
     zIndex?: number;
   }) => GooglePolylineInstance;
-  InfoWindow: new (opts?: { content?: string }) => GoogleInfoWindowInstance;
+  InfoWindow: new (opts?: { content?: string | Node }) => GoogleInfoWindowInstance;
   LatLngBounds: new () => GoogleLatLngBoundsInstance;
   DirectionsService: new () => {
     route: (
@@ -79,7 +79,7 @@ export interface GooglePolylineInstance {
 }
 
 export interface GoogleInfoWindowInstance {
-  setContent: (content: string) => void;
+  setContent: (content: string | Node) => void;
   open: (opts: { map: GoogleMapInstance; anchor: GoogleMarkerInstance }) => void;
   close: () => void;
 }

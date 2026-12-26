@@ -3,5 +3,11 @@ Allow: /
 Disallow: /api/
 Disallow: /orders
 Disallow: /d/
+Disallow: /wallet
+Disallow: /checkout
+Disallow: /payment/
+Disallow: /runner
+Disallow: /login
+Disallow: /signup
 
 Sitemap: https://digiyac.com/sitemap.xml

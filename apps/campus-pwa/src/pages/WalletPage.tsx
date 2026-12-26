@@ -1,31 +1,48 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { formatMinorCurrency } from '@digiyac/shared';
+import {
+  api,
+  formatMinorCurrency,
+  type LedgerReferenceType,
+  type PayoutChannel,
+  type PayoutRecipientResponse,
+  type PayoutWithdrawalResponse,
+  type PostingDirection,
+  type WalletSummaryResponse,
+  type WalletTransactionResponse,
+  type WithdrawalStatus,
+} from '@digiyac/shared';
 import { Seo } from '../components/Seo';
 import { WithdrawModal } from '../components/WithdrawModal';
 import { useSession } from '../hooks/useSession';
-import {
-  getMockCourierWallet,
-  maskPhoneNumber,
-  type MockWalletTransaction,
-  type WalletTxStatus,
-  type WalletTxType,
-  type WithdrawResponse,
-} from '../lib/fintechMock';
+import { maskPhoneNumber } from '../lib/fintechMock';
 
-const TX_TYPE_LABELS: Record<WalletTxType, string> = {
-  DELIVERY_EARNING: 'Delivery Earning',
-  ESCROW_RELEASE: 'Escrow Release',
-  WITHDRAWAL: 'Withdrawal',
-  COMMISSION: 'Commission',
-  BONUS: 'Bonus',
+const REFERENCE_TYPE_LABELS: Record<LedgerReferenceType, string> = {
+  ORDER_ESCROW_LOCK: 'Escrow Lock',
+  ORDER_SETTLEMENT: 'Delivery Settlement',
+  ORDER_ESCROW_REFUND: 'Escrow Refund',
+  WALLET_TOPUP: 'Wallet Top-up',
+  PAYOUT_HOLD: 'Payout Hold',
+  PAYOUT_SETTLED: 'Payout Settled',
+  PAYOUT_REVERSED: 'Payout Reversed',
 };
 
-function txStatusClasses(status: WalletTxStatus): string {
+function referenceLabel(refType: LedgerReferenceType | null, direction: PostingDirection): string {
+  if (refType) return REFERENCE_TYPE_LABELS[refType] ?? refType;
+  return direction === 'CREDIT' ? 'Wallet Credit' : 'Wallet Debit';
+}
+
+function withdrawalStatusClasses(status: WithdrawalStatus): string {
   if (status === 'SUCCESS') return 'bg-[var(--ok-tint)] text-[var(--ok)]';
-  if (status === 'PENDING') return 'bg-[var(--warn-tint)] text-[var(--warn)]';
+  if (status === 'PENDING' || status === 'PROCESSING') return 'bg-[var(--warn-tint)] text-[var(--warn)]';
   return 'bg-[var(--danger-tint)] text-[var(--danger)]';
+}
+
+function channelName(channel: PayoutChannel): string {
+  if (channel === 'MTN_MOMO') return 'MTN Mobile Money';
+  if (channel === 'TELECEL_CASH') return 'Telecel Cash';
+  return 'AT Money';
 }
 
 interface WalletPageProps {
@@ -34,44 +51,150 @@ interface WalletPageProps {
 
 export function WalletPage({ onRequireAuth }: WalletPageProps) {
   const session = useSession();
-  const [wallet, setWallet] = useState(() => getMockCourierWallet());
-  const [chartRange, setChartRange] = useState<'weekly' | 'monthly'>('weekly');
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  const [wallet, setWallet] = useState<WalletSummaryResponse | null>(null);
+  const [transactions, setTransactions] = useState<WalletTransactionResponse[]>([]);
+  const [recipients, setRecipients] = useState<PayoutRecipientResponse[]>([]);
+  const [withdrawals, setWithdrawals] = useState<PayoutWithdrawalResponse[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [verifyingRef, setVerifyingRef] = useState<string | null>(null);
+
   const [withdrawOpen, setWithdrawOpen] = useState(false);
-  const [selectedTx, setSelectedTx] = useState<MockWalletTransaction | null>(null);
+  const [withdrawInitialView, setWithdrawInitialView] = useState<'WITHDRAW' | 'ADD_RECIPIENT'>('WITHDRAW');
+  const [selectedTx, setSelectedTx] = useState<WalletTransactionResponse | null>(null);
 
   // Filters
   const [search, setSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState<'ALL' | WalletTxType>('ALL');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | WalletTxStatus>('ALL');
+  const [directionFilter, setDirectionFilter] = useState<'ALL' | PostingDirection>('ALL');
+  const [refTypeFilter, setRefTypeFilter] = useState<'ALL' | LedgerReferenceType>('ALL');
   const [dateFilter, setDateFilter] = useState<'ALL' | '7D' | '30D'>('ALL');
-  const [visibleCount, setVisibleCount] = useState(6);
+  const [visibleCount, setVisibleCount] = useState(8);
 
-  const series = chartRange === 'weekly' ? wallet.weeklySeries : wallet.monthlySeries;
-  const maxPoint = Math.max(...series.map((p) => p.amountMinor), 1);
-  const periodTotal = series.reduce((sum, p) => sum + p.amountMinor, 0);
-  const periodDeliveries = series.reduce((sum, p) => sum + p.deliveries, 0);
+  const canWithdraw =
+    session?.user.role === 'RUNNER' ||
+    session?.user.role === 'ADMIN' ||
+    session?.user.role === 'SUPER_ADMIN';
+
+  async function loadWalletData(silent = false) {
+    if (!session) return;
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
+    try {
+      const [walletRes, txRes, recRes, wdlRes] = await Promise.allSettled([
+        api.wallets.me('GHS'),
+        api.wallets.myTransactions('GHS'),
+        api.payouts.myRecipients(),
+        api.payouts.myWithdrawals(),
+      ]);
+
+      const errors: string[] = [];
+
+      if (walletRes.status === 'fulfilled') {
+        setWallet(walletRes.value.data);
+      } else {
+        errors.push(
+          walletRes.reason instanceof Error
+            ? walletRes.reason.message
+            : 'Unable to load wallet balance.',
+        );
+      }
+
+      if (txRes.status === 'fulfilled') {
+        setTransactions(txRes.value.data ?? []);
+      } else {
+        errors.push(
+          txRes.reason instanceof Error
+            ? txRes.reason.message
+            : 'Unable to load wallet transactions.',
+        );
+      }
+
+      if (recRes.status === 'fulfilled') {
+        setRecipients(recRes.value.data ?? []);
+      } else if (canWithdraw) {
+        errors.push(
+          recRes.reason instanceof Error
+            ? recRes.reason.message
+            : 'Unable to load payout accounts.',
+        );
+      }
+
+      if (wdlRes.status === 'fulfilled') {
+        setWithdrawals(wdlRes.value.data ?? []);
+      } else if (canWithdraw) {
+        errors.push(
+          wdlRes.reason instanceof Error
+            ? wdlRes.reason.message
+            : 'Unable to load withdrawal history.',
+        );
+      }
+
+      if (!silent && errors.length > 0) {
+        setError(errors[0]);
+      }
+    } finally {
+      if (!silent) {
+        setLoading(false);
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!session) {
+      setWallet(null);
+      setTransactions([]);
+      setRecipients([]);
+      setWithdrawals([]);
+      setSelectedTx(null);
+      setWithdrawOpen(false);
+      setError(null);
+      return;
+    }
+    void loadWalletData();
+  }, [session?.user.id]);
+
+  const totalCreditsMinor = useMemo(
+    () =>
+      transactions.reduce(
+        (sum, tx) => (tx.signedDeltaMinor > 0 ? sum + tx.signedDeltaMinor : sum),
+        0,
+      ),
+    [transactions],
+  );
+
+  const totalDebitsMinor = useMemo(
+    () =>
+      transactions.reduce(
+        (sum, tx) => (tx.signedDeltaMinor < 0 ? sum + Math.abs(tx.signedDeltaMinor) : sum),
+        0,
+      ),
+    [transactions],
+  );
 
   const filteredTx = useMemo(() => {
     const q = search.trim().toLowerCase();
     const now = Date.now();
-    return wallet.transactions.filter((tx) => {
-      if (typeFilter !== 'ALL' && tx.type !== typeFilter) return false;
-      if (statusFilter !== 'ALL' && tx.status !== statusFilter) return false;
+    return transactions.filter((tx) => {
+      if (directionFilter !== 'ALL' && tx.direction !== directionFilter) return false;
+      if (refTypeFilter !== 'ALL' && tx.referenceType !== refTypeFilter) return false;
       if (dateFilter !== 'ALL') {
         const ageDays = (now - new Date(tx.createdAt).getTime()) / (1000 * 60 * 60 * 24);
         if (dateFilter === '7D' && ageDays > 7) return false;
         if (dateFilter === '30D' && ageDays > 30) return false;
       }
       if (q) {
-        const hay = `${tx.reference} ${tx.description} ${TX_TYPE_LABELS[tx.type]}`.toLowerCase();
+        const hay = `${tx.postingId} ${tx.referenceId ?? ''} ${tx.description} ${referenceLabel(tx.referenceType, tx.direction)}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [wallet.transactions, search, typeFilter, statusFilter, dateFilter]);
+  }, [transactions, search, directionFilter, refTypeFilter, dateFilter]);
 
   const visibleTx = filteredTx.slice(0, visibleCount);
+  const activeRecipients = recipients.filter((r) => r.active);
 
   useEffect(() => {
     if (!selectedTx) return;
@@ -87,21 +210,39 @@ export function WalletPage({ onRequireAuth }: WalletPageProps) {
     };
   }, [selectedTx]);
 
+  async function handleVerifyWithdrawal(reference: string) {
+    setVerifyingRef(reference);
+    setError(null);
+    try {
+      const res = await api.payouts.verifyWithdrawal(reference);
+      if (res.data) {
+        setWithdrawals((prev) =>
+          prev.map((item) => (item.reference === reference ? res.data! : item)),
+        );
+      }
+      await loadWalletData(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to verify withdrawal status.');
+    } finally {
+      setVerifyingRef(null);
+    }
+  }
+
   if (!session) {
     return (
       <>
         <Seo
-          title="Courier Wallet & Earnings"
-          description="Sign in to view your DIGIYAC courier balance, earnings analytics, transaction history, and MoMo withdrawal preview."
+          title="DIGIYAC Wallet & Payouts"
+          description="Sign in to view your live DIGIYAC GHS wallet balance, ledger postings, top-ups, and mobile money payouts."
           path="/wallet"
           noindex
         />
         <div className="mx-auto max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center sm:p-8">
           <h1 className="font-display text-xl font-bold text-[var(--ink)]">
-            Sign in to view your courier wallet
+            Sign in to view your wallet
           </h1>
           <p className="mt-2 text-sm text-[var(--ink-muted)]">
-            Sign in to access delivery earnings, escrow releases, transaction history, and simulated MoMo withdrawals.
+            Access your live GHS balance, ledger history, wallet top-ups, and courier mobile money payouts.
           </p>
           <button
             type="button"
@@ -115,68 +256,54 @@ export function WalletPage({ onRequireAuth }: WalletPageProps) {
     );
   }
 
-  function handleWithdrawalCompleted(receipt: WithdrawResponse) {
-    const newTx: MockWalletTransaction = {
-      id: `tx-sim-${Date.now()}`,
-      reference: receipt.reference,
-      type: 'WITHDRAWAL',
-      description: `${receipt.channel === 'MTN_MOMO' ? 'MTN MoMo' : 'Telecel Cash'} withdrawal (simulated)`,
-      amountMinor: -receipt.amountMinor,
-      currency: 'GHS',
-      status: receipt.status,
-      createdAt: receipt.timestamp,
-      meta: {
-        channel: receipt.channel === 'MTN_MOMO' ? 'MTN Mobile Money' : 'Telecel Cash',
-        phone: maskPhoneNumber(receipt.phoneNumber),
-      },
-    };
-
-    setWallet((prev) => ({
-      ...prev,
-      availableBalanceMinor:
-        receipt.status === 'FAILED'
-          ? prev.availableBalanceMinor
-          : Math.max(0, prev.availableBalanceMinor - receipt.amountMinor),
-      totalWithdrawalsMinor:
-        receipt.status === 'SUCCESS'
-          ? prev.totalWithdrawalsMinor + receipt.amountMinor
-          : prev.totalWithdrawalsMinor,
-      transactions: [newTx, ...prev.transactions],
-    }));
-  }
+  const currency = wallet?.currency ?? 'GHS';
 
   return (
     <>
       <Seo
-        title="Courier Wallet & Earnings"
-        description="View your simulated DIGIYAC courier balance, weekly and monthly earnings analytics, transaction history, and MoMo withdrawal preview."
+        title="DIGIYAC Wallet & Payouts"
+        description="Manage your live DIGIYAC GHS wallet balance, ledger history, Paystack top-ups, and mobile money withdrawals across Ghana."
         path="/wallet"
         noindex
       />
 
       <div className="dash-enter space-y-6">
-        {/* Top Heading */}
+        {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-2xl font-extrabold text-[var(--ink)] sm:text-3xl">
-                Courier Wallet
-              </h1>
-              <span className="rounded-full border border-[var(--warn)]/40 bg-[var(--warn-tint)] px-2.5 py-0.5 text-[10px] font-extrabold text-[var(--warn)] uppercase">
-                Mock Preview
-              </span>
-            </div>
+            <h1 className="font-display text-2xl font-extrabold text-[var(--ink)] sm:text-3xl">
+              Wallet
+            </h1>
             <p className="mt-0.5 text-sm text-[var(--ink-muted)]">
-              Track delivery earnings, escrow releases, and simulated MoMo withdrawals.
+              Live GHS balance, ledger history, Paystack top-ups, and mobile money payouts.
             </p>
           </div>
-          <Link
-            to="/checkout"
-            className="pressable inline-flex h-10 items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-bold text-[var(--ink)] hover:bg-[var(--surface-2)]"
-          >
-            Preview Checkout →
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void loadWalletData()}
+              className="pressable inline-flex h-10 items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-bold text-[var(--ink)] hover:bg-[var(--surface-2)] disabled:opacity-50"
+            >
+              {loading ? 'Refreshing...' : 'Refresh'}
+            </button>
+            <Link
+              to="/checkout"
+              className="pressable inline-flex h-10 items-center rounded-full bg-[#7356ed] px-4 text-xs font-bold text-white hover:bg-[#5d43df]"
+            >
+              Top up wallet
+            </Link>
+          </div>
         </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-tint)] px-4 py-3 text-xs font-semibold text-[var(--danger)]"
+          >
+            {error}
+          </div>
+        )}
 
         {/* Hero Available Balance Card */}
         <section className="relative overflow-hidden rounded-3xl border border-[var(--brand)]/25 bg-[linear-gradient(135deg,#252248_0%,#172640_58%,#1e304a_100%)] p-6 text-white shadow-sm sm:p-8">
@@ -184,191 +311,257 @@ export function WalletPage({ onRequireAuth }: WalletPageProps) {
             <div>
               <div className="text-xs font-semibold text-white/75">Available Balance</div>
               <div className="font-display mt-1.5 text-4xl font-extrabold tracking-tight tabular-nums sm:text-5xl">
-                {formatMinorCurrency(wallet.availableBalanceMinor, wallet.currency)}
+                {wallet ? formatMinorCurrency(wallet.availableBalanceMinor, currency) : 'GH₵0.00'}
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/75">
-                <span>{wallet.courierName}</span>
+                <span>{session.user.fullName}</span>
                 <span>·</span>
-                <span>Pending escrow: {formatMinorCurrency(wallet.pendingEarningsMinor)}</span>
+                <span>
+                  Locked: {wallet ? formatMinorCurrency(wallet.lockedBalanceMinor, currency) : 'GH₵0.00'}
+                </span>
+                {wallet?.cashDeliveriesLocked && (
+                  <>
+                    <span>·</span>
+                    <span className="font-semibold text-amber-200">Cash deliveries paused</span>
+                  </>
+                )}
               </div>
             </div>
 
             <div className="flex flex-wrap gap-2.5">
-              <button
-                type="button"
-                onClick={() => setWithdrawOpen(true)}
+              <Link
+                to="/checkout"
                 className="pressable inline-flex h-11 items-center justify-center rounded-full bg-[#7356ed] px-6 text-sm font-extrabold text-white shadow-sm hover:bg-[#5d43df]"
               >
-                Withdraw Funds
-              </button>
-              <Link
-                to="/runner"
-                className="pressable inline-flex h-11 items-center justify-center rounded-full border border-white/25 bg-white/10 px-5 text-sm font-bold text-white hover:bg-white/15"
-              >
-                Courier Hub
+                Top up wallet
               </Link>
-            </div>
-          </div>
-        </section>
-
-        {/* 4 Summary Metric Cards */}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[
-            {
-              label: 'Total Earnings',
-              value: formatMinorCurrency(wallet.totalEarningsMinor),
-              tone: 'text-[var(--ok)]',
-              sub: 'Lifetime gross payout',
-            },
-            {
-              label: 'Pending Earnings',
-              value: formatMinorCurrency(wallet.pendingEarningsMinor),
-              tone: 'text-[var(--warn)]',
-              sub: 'Awaiting OTP handoff',
-            },
-            {
-              label: 'Total Withdrawals',
-              value: formatMinorCurrency(wallet.totalWithdrawalsMinor),
-              tone: 'text-[var(--ink)]',
-              sub: 'Simulated MoMo payouts',
-            },
-            {
-              label: 'Completed Deliveries',
-              value: String(wallet.completedDeliveries),
-              tone: 'text-[var(--brand-ink)]',
-              sub: 'Verified dropoffs',
-            },
-          ].map((card) => (
-            <div
-              key={card.label}
-              className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5"
-            >
-              <div className="text-[11px] font-bold tracking-wide text-[var(--ink-muted)] uppercase">
-                {card.label}
-              </div>
-              <div className={`font-display mt-2 text-2xl font-extrabold tabular-nums ${card.tone}`}>
-                {card.value}
-              </div>
-              <div className="mt-1 text-[11px] text-[var(--ink-muted)]">{card.sub}</div>
-            </div>
-          ))}
-        </div>
-
-        {/* Interactive Earnings Analytics Chart */}
-        <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-display text-lg font-extrabold text-[var(--ink)]">
-                Earnings Overview
-              </h2>
-              <p className="text-xs text-[var(--ink-muted)] tabular-nums">
-                {formatMinorCurrency(periodTotal)} across {periodDeliveries} deliveries (
-                {chartRange === 'weekly' ? 'this week' : 'last 4 weeks'})
-              </p>
-            </div>
-            <div className="inline-flex rounded-full border border-[var(--border)] bg-[var(--bg)] p-1">
-              {(['weekly', 'monthly'] as const).map((r) => (
+              {canWithdraw ? (
                 <button
-                  key={r}
                   type="button"
                   onClick={() => {
-                    setChartRange(r);
-                    setHoveredIdx(null);
+                    setWithdrawInitialView(activeRecipients.length > 0 ? 'WITHDRAW' : 'ADD_RECIPIENT');
+                    setWithdrawOpen(true);
                   }}
-                  className={`rounded-full px-3.5 py-1 text-xs font-bold capitalize transition-colors ${
-                    chartRange === r
-                      ? 'bg-[var(--brand)] text-white'
-                      : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
-                  }`}
+                  className="pressable inline-flex h-11 items-center justify-center rounded-full border border-white/25 bg-white/10 px-5 text-sm font-bold text-white hover:bg-white/15"
                 >
-                  {r}
+                  Withdraw Funds
                 </button>
-              ))}
+              ) : (
+                <Link
+                  to="/runner"
+                  className="pressable inline-flex h-11 items-center justify-center rounded-full border border-white/25 bg-white/10 px-5 text-sm font-bold text-white hover:bg-white/15"
+                >
+                  Become a courier
+                </Link>
+              )}
             </div>
-          </div>
-
-          <div className="mt-6 flex h-52 items-end gap-3 sm:gap-5">
-            {series.map((point, idx) => {
-              const pct = Math.max(10, Math.round((point.amountMinor / maxPoint) * 100));
-              const active = hoveredIdx === idx;
-              return (
-                <button
-                  key={point.label}
-                  type="button"
-                  onMouseEnter={() => setHoveredIdx(idx)}
-                  onMouseLeave={() => setHoveredIdx(null)}
-                  onFocus={() => setHoveredIdx(idx)}
-                  onBlur={() => setHoveredIdx(null)}
-                  className="group relative flex h-full flex-1 flex-col items-center justify-end gap-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7356ed] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)]"
-                >
-                  {active && (
-                    <div className="absolute -top-2 z-10 whitespace-nowrap rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-[10px] font-bold text-[var(--ink)] shadow-md tabular-nums">
-                      {formatMinorCurrency(point.amountMinor)} · {point.deliveries} trips
-                    </div>
-                  )}
-                  <div className="flex w-full flex-1 items-end justify-center">
-                    <div
-                      style={{ height: `${pct}%` }}
-                      className={`w-full max-w-[54px] rounded-t-xl transition-[height,background-color] duration-200 ${
-                        active
-                          ? 'bg-[var(--brand)] shadow-md'
-                          : 'bg-[var(--brand)]/55 group-hover:bg-[var(--brand)]'
-                      }`}
-                    />
-                  </div>
-                  <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
-                    {point.label}
-                  </span>
-                </button>
-              );
-            })}
           </div>
         </section>
 
-        {/* Transaction History */}
+        {/* Summary Metric Cards */}
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+            <div className="text-[11px] font-bold tracking-wide text-[var(--ink-muted)] uppercase">
+              Available
+            </div>
+            <div className="font-display mt-2 text-2xl font-extrabold text-[var(--ink)] tabular-nums">
+              {wallet ? formatMinorCurrency(wallet.availableBalanceMinor, currency) : 'GH₵0.00'}
+            </div>
+            <div className="mt-1 text-[11px] text-[var(--ink-muted)]">Ready for escrow or payout</div>
+          </div>
+
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+            <div className="text-[11px] font-bold tracking-wide text-[var(--ink-muted)] uppercase">
+              Locked
+            </div>
+            <div className="font-display mt-2 text-2xl font-extrabold text-[var(--warn)] tabular-nums">
+              {wallet ? formatMinorCurrency(wallet.lockedBalanceMinor, currency) : 'GH₵0.00'}
+            </div>
+            <div className="mt-1 text-[11px] text-[var(--ink-muted)]">Escrow &amp; pending payouts</div>
+          </div>
+
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+            <div className="text-[11px] font-bold tracking-wide text-[var(--ink-muted)] uppercase">
+              Total Credits
+            </div>
+            <div className="font-display mt-2 text-2xl font-extrabold text-[var(--ok)] tabular-nums">
+              {formatMinorCurrency(totalCreditsMinor, currency)}
+            </div>
+            <div className="mt-1 text-[11px] text-[var(--ink-muted)]">Across loaded postings</div>
+          </div>
+
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+            <div className="text-[11px] font-bold tracking-wide text-[var(--ink-muted)] uppercase">
+              Total Debits
+            </div>
+            <div className="font-display mt-2 text-2xl font-extrabold text-[var(--ink)] tabular-nums">
+              {formatMinorCurrency(totalDebitsMinor, currency)}
+            </div>
+            <div className="mt-1 text-[11px] text-[var(--ink-muted)]">Across loaded postings</div>
+          </div>
+        </div>
+
+        {/* Payout Accounts & Withdrawals */}
+        {canWithdraw ? (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <section className="space-y-3 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 lg:col-span-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-base font-extrabold text-[var(--ink)]">
+                  Payout Accounts
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWithdrawInitialView('ADD_RECIPIENT');
+                    setWithdrawOpen(true);
+                  }}
+                  className="pressable rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1 text-xs font-bold text-[var(--ink)] hover:bg-[var(--surface-2)]"
+                >
+                  + Add MoMo
+                </button>
+              </div>
+
+              {activeRecipients.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--bg)] p-4 text-xs text-[var(--ink-muted)]">
+                  No mobile money payout accounts registered yet. Add an MTN MoMo, Telecel Cash, or AT Money number to withdraw earnings.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {activeRecipients.map((r) => (
+                    <div
+                      key={r.id}
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-bold text-[var(--ink)]">{r.accountName}</div>
+                        <div className="text-[11px] text-[var(--ink-muted)]">
+                          {channelName(r.channel)} ·{' '}
+                          <span className="font-mono">{maskPhoneNumber(r.accountNumber)}</span>
+                        </div>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-[var(--ok-tint)] px-2.5 py-0.5 text-[10px] font-bold text-[var(--ok)] uppercase">
+                        Active
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-3 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 lg:col-span-7">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-base font-extrabold text-[var(--ink)]">
+                  Recent Withdrawals
+                </h2>
+                <span className="text-xs text-[var(--ink-muted)]">{withdrawals.length} record(s)</span>
+              </div>
+
+              {withdrawals.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--bg)] p-4 text-xs text-[var(--ink-muted)]">
+                  No withdrawals requested yet.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {withdrawals.slice(0, 6).map((w) => (
+                    <div
+                      key={w.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-mono text-[11px] font-bold text-[var(--ink)]">
+                          {w.reference}
+                        </div>
+                        <div className="text-[11px] text-[var(--ink-muted)] tabular-nums">
+                          {new Date(w.createdAt).toLocaleString()}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <span className="font-bold text-[var(--ink)] tabular-nums">
+                          {formatMinorCurrency(w.amountMinor, w.currency)}
+                        </span>
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${withdrawalStatusClasses(
+                            w.status,
+                          )}`}
+                        >
+                          {w.status}
+                        </span>
+                        {(w.status === 'PENDING' || w.status === 'PROCESSING') && (
+                          <button
+                            type="button"
+                            disabled={verifyingRef === w.reference}
+                            onClick={() => void handleVerifyWithdrawal(w.reference)}
+                            className="pressable rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[10px] font-bold text-[var(--ink)] hover:bg-[var(--surface-2)] disabled:opacity-50"
+                          >
+                            {verifyingRef === w.reference ? 'Checking...' : 'Verify'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        ) : (
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4">
+            <div className="text-xs text-[var(--ink-muted)]">
+              <strong className="text-[var(--ink)]">Mobile money withdrawals</strong> are available for approved DIGIYAC couriers. Use{' '}
+              <Link to="/checkout" className="font-bold text-[#7356ed] hover:underline">
+                Top up wallet
+              </Link>{' '}
+              to fund your GHS balance via Paystack.
+            </div>
+            <Link
+              to="/runner"
+              className="pressable inline-flex h-9 items-center rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 text-xs font-bold text-[var(--ink)] hover:bg-[var(--surface-2)]"
+            >
+              Courier onboarding
+            </Link>
+          </section>
+        )}
+
+        {/* Ledger Transaction History */}
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-lg font-extrabold text-[var(--ink)]">
               Transaction History
             </h2>
-            <span className="text-xs text-[var(--ink-muted)]">
-              {filteredTx.length} record(s)
-            </span>
+            <span className="text-xs text-[var(--ink-muted)]">{filteredTx.length} posting(s)</span>
           </div>
 
           <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:grid-cols-2 lg:grid-cols-4">
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search reference or description..."
-              className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none focus:border-[var(--brand)]"
+              placeholder="Search posting ID or description..."
+              className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none focus:border-[#7356ed]"
             />
             <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as 'ALL' | WalletTxType)}
-              className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+              value={directionFilter}
+              onChange={(e) => setDirectionFilter(e.target.value as 'ALL' | PostingDirection)}
+              className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--ink)] outline-none focus:border-[#7356ed]"
+            >
+              <option value="ALL">All directions</option>
+              <option value="CREDIT">Credits</option>
+              <option value="DEBIT">Debits</option>
+            </select>
+            <select
+              value={refTypeFilter}
+              onChange={(e) => setRefTypeFilter(e.target.value as 'ALL' | LedgerReferenceType)}
+              className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--ink)] outline-none focus:border-[#7356ed]"
             >
               <option value="ALL">All types</option>
-              {(Object.keys(TX_TYPE_LABELS) as WalletTxType[]).map((t) => (
-                <option key={t} value={t}>
-                  {TX_TYPE_LABELS[t]}
+              {(Object.keys(REFERENCE_TYPE_LABELS) as LedgerReferenceType[]).map((rt) => (
+                <option key={rt} value={rt}>
+                  {REFERENCE_TYPE_LABELS[rt]}
                 </option>
               ))}
             </select>
             <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as 'ALL' | WalletTxStatus)}
-              className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)]"
-            >
-              <option value="ALL">All statuses</option>
-              <option value="SUCCESS">Success</option>
-              <option value="PENDING">Pending</option>
-              <option value="FAILED">Failed</option>
-            </select>
-            <select
               value={dateFilter}
               onChange={(e) => setDateFilter(e.target.value as 'ALL' | '7D' | '30D')}
-              className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+              className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--ink)] outline-none focus:border-[#7356ed]"
             >
               <option value="ALL">All time</option>
               <option value="7D">Last 7 days</option>
@@ -378,33 +571,37 @@ export function WalletPage({ onRequireAuth }: WalletPageProps) {
 
           {visibleTx.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface)] px-6 py-10 text-center text-xs text-[var(--ink-muted)]">
-              No transactions match your current filters.
+              {loading
+                ? 'Loading wallet ledger postings...'
+                : 'No wallet ledger postings match your current filters.'}
             </div>
           ) : (
             <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg)]">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[700px] text-left text-xs">
+                <table className="w-full min-w-[680px] text-left text-xs">
                   <thead className="border-b border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]">
                     <tr>
-                      <th className="px-4 py-3 font-bold">Reference</th>
+                      <th className="px-4 py-3 font-bold">Posting</th>
                       <th className="px-4 py-3 font-bold">Type</th>
                       <th className="px-4 py-3 font-bold">Description</th>
                       <th className="px-4 py-3 font-bold">Date</th>
-                      <th className="px-4 py-3 font-bold">Status</th>
+                      <th className="px-4 py-3 font-bold">Direction</th>
                       <th className="px-4 py-3 text-right font-bold">Amount</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border)]">
                     {visibleTx.map((tx) => (
                       <tr
-                        key={tx.id}
+                        key={tx.postingId}
                         onClick={() => setSelectedTx(tx)}
                         className="cursor-pointer text-[var(--ink)] transition-colors hover:bg-[var(--surface)]/75"
                       >
                         <td className="px-4 py-3 font-mono text-[11px] font-semibold text-[var(--brand-ink)]">
-                          {tx.reference}
+                          {tx.postingId.slice(0, 8)}
                         </td>
-                        <td className="px-4 py-3 font-semibold">{TX_TYPE_LABELS[tx.type]}</td>
+                        <td className="px-4 py-3 font-semibold">
+                          {referenceLabel(tx.referenceType, tx.direction)}
+                        </td>
                         <td className="max-w-[260px] truncate px-4 py-3 text-[var(--ink-muted)]">
                           {tx.description}
                         </td>
@@ -413,20 +610,22 @@ export function WalletPage({ onRequireAuth }: WalletPageProps) {
                         </td>
                         <td className="px-4 py-3">
                           <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${txStatusClasses(
-                              tx.status,
-                            )}`}
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                              tx.direction === 'CREDIT'
+                                ? 'bg-[var(--ok-tint)] text-[var(--ok)]'
+                                : 'bg-[var(--surface-2)] text-[var(--ink-muted)]'
+                            }`}
                           >
-                            {tx.status}
+                            {tx.direction}
                           </span>
                         </td>
                         <td
                           className={`whitespace-nowrap px-4 py-3 text-right font-extrabold tabular-nums ${
-                            tx.amountMinor >= 0 ? 'text-[var(--ok)]' : 'text-[var(--ink)]'
+                            tx.signedDeltaMinor >= 0 ? 'text-[var(--ok)]' : 'text-[var(--ink)]'
                           }`}
                         >
-                          {tx.amountMinor >= 0 ? '+' : ''}
-                          {formatMinorCurrency(tx.amountMinor, tx.currency)}
+                          {tx.signedDeltaMinor >= 0 ? '+' : ''}
+                          {formatMinorCurrency(tx.signedDeltaMinor, tx.currency)}
                         </td>
                       </tr>
                     ))}
@@ -438,7 +637,7 @@ export function WalletPage({ onRequireAuth }: WalletPageProps) {
                 <div className="border-t border-[var(--border)] bg-[var(--surface)] p-3 text-center">
                   <button
                     type="button"
-                    onClick={() => setVisibleCount((c) => c + 6)}
+                    onClick={() => setVisibleCount((c) => c + 8)}
                     className="pressable rounded-full border border-[var(--border)] bg-[var(--bg)] px-5 py-1.5 text-xs font-bold text-[var(--ink)] hover:bg-[var(--surface-2)]"
                   >
                     Load more ({filteredTx.length - visibleCount} remaining)
@@ -467,14 +666,16 @@ export function WalletPage({ onRequireAuth }: WalletPageProps) {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h3 id="tx-detail-modal-title" className="font-display text-lg font-extrabold text-[var(--ink)]">
-                    Transaction Details
+                    Posting Details
                   </h3>
-                  <p className="font-mono text-xs text-[var(--ink-muted)]">{selectedTx.reference}</p>
+                  <p className="break-all font-mono text-[11px] text-[var(--ink-muted)]">
+                    {selectedTx.postingId}
+                  </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedTx(null)}
-                  aria-label="Close transaction details"
+                  aria-label="Close posting details"
                   className="grid h-8 w-8 place-items-center rounded-full border border-[var(--border)] bg-[var(--bg)] text-xs font-bold text-[var(--ink-muted)]"
                 >
                   ✕
@@ -486,61 +687,52 @@ export function WalletPage({ onRequireAuth }: WalletPageProps) {
                   <span className="text-[var(--ink-muted)]">Amount</span>
                   <span
                     className={`font-display text-lg font-extrabold tabular-nums ${
-                      selectedTx.amountMinor >= 0 ? 'text-[var(--ok)]' : 'text-[var(--ink)]'
+                      selectedTx.signedDeltaMinor >= 0 ? 'text-[var(--ok)]' : 'text-[var(--ink)]'
                     }`}
                   >
-                    {selectedTx.amountMinor >= 0 ? '+' : ''}
-                    {formatMinorCurrency(selectedTx.amountMinor, selectedTx.currency)}
+                    {selectedTx.signedDeltaMinor >= 0 ? '+' : ''}
+                    {formatMinorCurrency(selectedTx.signedDeltaMinor, selectedTx.currency)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-[var(--ink-muted)]">Type</span>
-                  <span className="font-bold text-[var(--ink)]">{TX_TYPE_LABELS[selectedTx.type]}</span>
+                  <span className="font-bold text-[var(--ink)]">
+                    {referenceLabel(selectedTx.referenceType, selectedTx.direction)}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[var(--ink-muted)]">Status</span>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${txStatusClasses(
-                      selectedTx.status,
-                    )}`}
-                  >
-                    {selectedTx.status}
-                  </span>
+                  <span className="text-[var(--ink-muted)]">Direction</span>
+                  <span className="font-bold text-[var(--ink)]">{selectedTx.direction}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-[var(--ink-muted)]">Date</span>
-                  <span className="font-semibold text-[var(--ink)]">
+                  <span className="font-semibold text-[var(--ink)] tabular-nums">
                     {new Date(selectedTx.createdAt).toLocaleString()}
                   </span>
                 </div>
-                {selectedTx.meta?.channel && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-[var(--ink-muted)]">Channel</span>
-                    <span className="font-semibold text-[var(--ink)]">{selectedTx.meta.channel}</span>
-                  </div>
-                )}
-                {selectedTx.meta?.phone && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-[var(--ink-muted)]">Phone</span>
-                    <span className="font-mono font-semibold text-[var(--ink)]">
-                      {selectedTx.meta.phone}
-                    </span>
-                  </div>
-                )}
-                {selectedTx.meta?.route && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[var(--ink-muted)]">Ledger Entry</span>
+                  <span className="break-all text-right font-mono text-[11px] text-[var(--ink)]">
+                    {selectedTx.ledgerEntryId}
+                  </span>
+                </div>
+                {selectedTx.referenceId && (
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-[var(--ink-muted)]">Route</span>
-                    <span className="text-right font-semibold text-[var(--ink)]">
-                      {selectedTx.meta.route}
+                    <span className="text-[var(--ink-muted)]">Reference ID</span>
+                    <span className="break-all text-right font-mono text-[11px] text-[var(--ink)]">
+                      {selectedTx.referenceId}
                     </span>
                   </div>
                 )}
+                <div className="border-t border-[var(--border)] pt-2 text-[var(--ink)]">
+                  {selectedTx.description}
+                </div>
               </div>
 
               <button
                 type="button"
                 onClick={() => setSelectedTx(null)}
-                className="pressable mt-5 h-11 w-full rounded-full bg-[var(--brand)] text-sm font-bold text-white hover:bg-[var(--brand-hover)]"
+                className="pressable mt-5 h-11 w-full rounded-full bg-[#7356ed] text-sm font-bold text-white hover:bg-[#5d43df]"
               >
                 Close
               </button>
@@ -551,9 +743,19 @@ export function WalletPage({ onRequireAuth }: WalletPageProps) {
 
       <WithdrawModal
         open={withdrawOpen}
-        availableBalanceMinor={wallet.availableBalanceMinor}
+        availableBalanceMinor={wallet?.availableBalanceMinor ?? 0}
+        recipients={recipients}
+        defaultAccountName={session.user.fullName}
+        defaultPhone={session.user.phone}
+        initialView={withdrawInitialView}
         onClose={() => setWithdrawOpen(false)}
-        onCompleted={handleWithdrawalCompleted}
+        onRecipientCreated={(recipient) => {
+          setRecipients((prev) => [recipient, ...prev.filter((r) => r.id !== recipient.id)]);
+        }}
+        onWithdrawalRequested={(withdrawal) => {
+          setWithdrawals((prev) => [withdrawal, ...prev.filter((w) => w.id !== withdrawal.id)]);
+          void loadWalletData(true);
+        }}
       />
     </>
   );
