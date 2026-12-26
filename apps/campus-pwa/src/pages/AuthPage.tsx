@@ -9,6 +9,28 @@ interface AuthPageProps {
   initialMode: 'login' | 'register';
 }
 
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+export function getSafeRedirectPath(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  if (!raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return null;
+  if (hasControlChars(raw)) return null;
+  try {
+    const parsed = new URL(raw, window.location.origin);
+    if (parsed.origin !== window.location.origin) return null;
+    if (parsed.pathname === '/login' || parsed.pathname === '/signup') return null;
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return null;
+  }
+}
+
 export function AuthPage({ initialMode }: AuthPageProps) {
   const session = useSession();
   const navigate = useNavigate();
@@ -21,8 +43,8 @@ export function AuthPage({ initialMode }: AuthPageProps) {
   const signupIntent: SignupIntent = explicitIntent ?? 'customer';
   const signupStep: 'choose' | 'form' = explicitIntent ? 'form' : 'choose';
 
-  const from = (location.state as { from?: string } | null)?.from;
-  const explicitTarget = from && from !== '/login' && from !== '/signup' ? from : null;
+  const from = (location.state as { from?: unknown } | null)?.from;
+  const explicitTarget = getSafeRedirectPath(from);
 
   useEffect(() => {
     setMode(initialMode);

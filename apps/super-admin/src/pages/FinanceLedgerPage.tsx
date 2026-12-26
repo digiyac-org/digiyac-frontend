@@ -108,7 +108,11 @@ export function FinanceLedgerPage({ session }: { session: AuthTokenResponse | nu
       'description',
       'createdAt',
     ];
-    const escape = (val: unknown) => `"${String(val ?? '').replaceAll('"', '""')}"`;
+    const escape = (val: unknown) => {
+      const str = String(val ?? '');
+      const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+      return `"${neutralized.replaceAll('"', '""')}"`;
+    };
     const rows = filteredTx.map((tx) =>
       [
         tx.postingId,

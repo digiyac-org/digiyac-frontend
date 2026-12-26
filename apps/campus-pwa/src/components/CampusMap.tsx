@@ -199,9 +199,24 @@ function GoogleCampusMap({
         zIndex: 3,
       });
       marker.addListener('click', () => {
-        infoWindowRef.current?.setContent(
-          `<div style="font-family:Manrope,sans-serif;font-size:12px;color:#0b2230;padding:2px 4px"><strong>${lm.name}</strong><br/><span style="color:#475569">${lm.zone}</span></div>`,
-        );
+        const content = document.createElement('div');
+        content.style.fontFamily = 'Manrope, sans-serif';
+        content.style.fontSize = '12px';
+        content.style.color = '#0b2230';
+        content.style.padding = '2px 4px';
+
+        const title = document.createElement('strong');
+        title.textContent = lm.name;
+        content.appendChild(title);
+
+        content.appendChild(document.createElement('br'));
+
+        const zone = document.createElement('span');
+        zone.style.color = '#475569';
+        zone.textContent = lm.zone;
+        content.appendChild(zone);
+
+        infoWindowRef.current?.setContent(content);
         infoWindowRef.current?.open({ map, anchor: marker });
       });
       return marker;

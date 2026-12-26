@@ -77,6 +77,15 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
   const liveOrderStatus = liveOrder?.status ?? null;
 
   useEffect(() => {
+    if (!session) {
+      pollSeqRef.current += 1;
+      setCreatedOrder(null);
+      setLiveOrder(null);
+      setElapsedSec(0);
+    }
+  }, [session]);
+
+  useEffect(() => {
     if (!liveOrderId || (liveOrderStatus !== 'AWAITING_PAYMENT' && liveOrderStatus !== 'SEARCHING_RUNNER')) {
       return;
     }
@@ -263,9 +272,9 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
     const order = liveOrder;
     const { pickupCode, deliveryOtp } = createdOrder;
     const elapsedFormatted = `${Math.floor(elapsedSec / 60)}:${String(elapsedSec % 60).padStart(2, '0')}`;
-    const trackingUrl = `${window.location.origin}/d/${order.trackingCode}`;
+    const trackingUrl = `${window.location.origin}/d/${encodeURIComponent(order.trackingCode)}`;
     const whatsappText = encodeURIComponent(
-      `Hi ${order.receiverName}, I sent you a parcel (${order.packageDescription}) on DIGIYAC from ${order.pickupLabel} to ${order.dropoffLabel}. Track it live: ${trackingUrl} | Your 4-digit delivery OTP: ${deliveryOtp}`,
+      `Hi ${order.receiverName}, I sent you a parcel (${order.packageDescription}) on DIGIYAC from ${order.pickupLabel} to ${order.dropoffLabel}. Track it live: ${trackingUrl}. I will share your 4-digit delivery OTP directly.`,
     );
     const phoneDigits = receiverPhone.replace(/\D/g, '');
     const whatsappHref = phoneDigits
@@ -675,7 +684,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                   rel="noopener noreferrer"
                   className="pressable flex min-h-11 w-full items-center justify-center rounded-full bg-[#eeeaff] px-4 py-2.5 text-sm font-bold text-[#0b2230] hover:bg-[#ddd6ff]"
                 >
-                  Share OTP &amp; link on WhatsApp
+                  Share tracking link on WhatsApp
                 </a>
 
                 <button
