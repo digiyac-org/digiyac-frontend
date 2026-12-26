@@ -26,10 +26,23 @@ interface CourierHubPageProps {
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_IMAGE_DIM = 960;
+const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const SAFE_RASTER_DATA_URL_REGEX = /^data:image\/(jpeg|jpg|png|webp);base64,[a-z0-9+/=\s]+$/i;
+
+function isSafePickupPhotoUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (SAFE_RASTER_DATA_URL_REGEX.test(trimmed)) return true;
+  try {
+    return new URL(trimmed).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 function readAndCompressImage(file: File): Promise<string> {
-  if (!file.type.startsWith('image/')) {
-    return Promise.reject(new Error('Please select an image file (JPG, PNG, or WebP).'));
+  if (!ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
+    return Promise.reject(new Error('Please upload a JPG, PNG, or WebP photo.'));
   }
   if (file.size > MAX_UPLOAD_BYTES) {
     return Promise.reject(new Error('Image is too large. Please choose a photo under 10 MB.'));
@@ -39,6 +52,10 @@ function readAndCompressImage(file: File): Promise<string> {
     reader.onerror = () => reject(new Error('Unable to read image file.'));
     reader.onload = () => {
       const src = typeof reader.result === 'string' ? reader.result : '';
+      if (!SAFE_RASTER_DATA_URL_REGEX.test(src)) {
+        reject(new Error('Please upload a JPG, PNG, or WebP photo.'));
+        return;
+      }
       const img = new Image();
       img.onerror = () => reject(new Error('Unable to process selected image.'));
       img.onload = () => {
@@ -50,7 +67,7 @@ function readAndCompressImage(file: File): Promise<string> {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve(src);
+          reject(new Error('Unable to process selected image on this device.'));
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
@@ -484,7 +501,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
             <input
               id="kyc-id-file"
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               capture="environment"
               onChange={(e) => {
                 void handleImageUpload(e.target.files?.[0], 'id');
@@ -540,7 +557,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
             <input
               id="kyc-selfie-file"
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               capture="user"
               onChange={(e) => {
                 void handleImageUpload(e.target.files?.[0], 'selfie');
@@ -1010,11 +1027,12 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                       type="button"
                       disabled={busyAction}
                       onClick={() =>
-                        void runTripAction(() =>
-                          api.deliveries.arrivePickup(order.id, { lat: order.pickupLat, lng: order.pickupLng }),
-                        )
+                        void runTripAction(async () => {
+                          const coords = await resolveCourierCoords();
+                          await api.deliveries.arrivePickup(order.id, coords);
+                        })
                       }
-                      className="pressable min-h-10 w-full rounded-full bg-[#7356ed] px-4 py-2.5 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
+                      className="pressable min-h-10 w-full rounded-full bg-[#7356ed] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#5d43df]"
                     >
                       Confirm arrival at pickup
                     </button>
@@ -1039,15 +1057,22 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                       <button
                         type="button"
                         disabled={busyAction}
-                        onClick={() =>
+                        onClick={() => {
+                          const rawPhotoUrl = (
+                            photoUrlByOrder[order.id] ?? 'https://cdn.digiyac.app/pickup-proof.jpg'
+                          ).trim();
+                          if (!isSafePickupPhotoUrl(rawPhotoUrl)) {
+                            setError('Pickup photo URL must start with https:// or be a JPG, PNG, or WebP image.');
+                            return;
+                          }
                           void runTripAction(() =>
                             api.deliveries.confirmPickup(order.id, {
                               pickupCode: pickupCodeByOrder[order.id] ?? '',
-                              pickupPhotoUrl: photoUrlByOrder[order.id] ?? 'https://cdn.digiyac.app/pickup-proof.jpg',
+                              pickupPhotoUrl: rawPhotoUrl,
                             }),
-                          )
-                        }
-                        className="pressable min-h-10 w-full rounded-full bg-[#7356ed] px-4 py-2.5 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
+                          );
+                        }}
+                        className="pressable min-h-10 w-full rounded-full bg-[#7356ed] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#5d43df]"
                       >
                         Confirm pickup &amp; start trip
                       </button>
@@ -1061,9 +1086,10 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                           type="button"
                           disabled={busyAction}
                           onClick={() =>
-                            void runTripAction(() =>
-                              api.deliveries.arriveDropoff(order.id, { lat: order.dropoffLat, lng: order.dropoffLng }),
-                            )
+                            void runTripAction(async () => {
+                              const coords = await resolveCourierCoords();
+                              await api.deliveries.arriveDropoff(order.id, coords);
+                            })
                           }
                           className="pressable hover-surface min-h-10 w-full rounded-xl border border-[var(--border)] px-4 py-2 text-xs font-semibold text-[var(--ink)]"
                         >

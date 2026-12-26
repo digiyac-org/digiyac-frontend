@@ -61,6 +61,24 @@ const ESRI_STREET_FALLBACK_STYLE: maplibregl.StyleSpecification = {
   ],
 };
 
+const SAFE_RASTER_DATA_URL_REGEX = /^data:image\/(jpeg|jpg|png|webp);base64,[a-z0-9+/=\s]+$/i;
+
+export function isAdminRole(role?: string | null): boolean {
+  return role === 'ADMIN' || role === 'SUPER_ADMIN';
+}
+
+export function isSafeRasterImageSrc(url?: string | null): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (SAFE_RASTER_DATA_URL_REGEX.test(trimmed)) return true;
+  try {
+    return new URL(trimmed).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 function useAdminSession(): AuthTokenResponse | null {
   const [session, setSession] = useState<AuthTokenResponse | null>(() => getStoredSession());
   useEffect(() => subscribeSession(() => setSession(getStoredSession())), []);
@@ -515,28 +533,38 @@ function CourierKycQueuePage() {
                           <button
                             type="button"
                             onClick={() => setPreviewDoc({ title: `${app.fullName} · Ghana Card / ID`, url: app.idDocumentUrl })}
-                            className="inline-flex items-center gap-1.5 underline underline-offset-4 hover:text-[#0b2230]"
+                            className="inline-flex items-center gap-1.5 underline underline-offset-4 hover:text-[var(--ink)]"
                           >
-                            {app.idDocumentUrl.startsWith('data:image/') && (
+                            {isSafeRasterImageSrc(app.idDocumentUrl) ? (
                               <img
-                                src={app.idDocumentUrl}
+                                src={app.idDocumentUrl.trim()}
                                 alt=""
+                                referrerPolicy="no-referrer"
                                 className="h-6 w-8 rounded border border-slate-200 object-cover"
                               />
+                            ) : (
+                              <span className="inline-flex rounded-full bg-[var(--danger-tint)] px-2 py-0.5 text-[10px] font-bold text-[var(--danger)] no-underline">
+                                Blocked unsafe image URL
+                              </span>
                             )}
                             <span>ID photo</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => setPreviewDoc({ title: `${app.fullName} · Live Selfie`, url: app.liveSelfieUrl })}
-                            className="inline-flex items-center gap-1.5 underline underline-offset-4 hover:text-[#0b2230]"
+                            className="inline-flex items-center gap-1.5 underline underline-offset-4 hover:text-[var(--ink)]"
                           >
-                            {app.liveSelfieUrl.startsWith('data:image/') && (
+                            {isSafeRasterImageSrc(app.liveSelfieUrl) ? (
                               <img
-                                src={app.liveSelfieUrl}
+                                src={app.liveSelfieUrl.trim()}
                                 alt=""
+                                referrerPolicy="no-referrer"
                                 className="h-6 w-6 rounded-full border border-slate-200 object-cover"
                               />
+                            ) : (
+                              <span className="inline-flex rounded-full bg-[var(--danger-tint)] px-2 py-0.5 text-[10px] font-bold text-[var(--danger)] no-underline">
+                                Blocked unsafe image URL
+                              </span>
                             )}
                             <span>Live selfie</span>
                           </button>
@@ -612,12 +640,19 @@ function CourierKycQueuePage() {
                 Close
               </button>
             </div>
-            <div className="flex max-h-[75vh] items-center justify-center bg-slate-50 p-4">
-              <img
-                src={previewDoc.url}
-                alt={previewDoc.title}
-                className="max-h-[68vh] w-auto rounded-xl object-contain"
-              />
+            <div className="flex max-h-[75vh] items-center justify-center bg-[var(--surface)] p-4">
+              {isSafeRasterImageSrc(previewDoc.url) ? (
+                <img
+                  src={previewDoc.url.trim()}
+                  alt={previewDoc.title}
+                  referrerPolicy="no-referrer"
+                  className="max-h-[68vh] w-auto rounded-xl object-contain"
+                />
+              ) : (
+                <span className="inline-flex rounded-full bg-[var(--danger-tint)] px-3 py-1.5 text-xs font-bold text-[var(--danger)]">
+                  Blocked unsafe image URL
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -626,17 +661,13 @@ function CourierKycQueuePage() {
   );
 }
 
-function AdminLayout() {
+function AuthenticatedAdminWorkspace({ session }: { session: AuthTokenResponse }) {
   const location = useLocation();
-  const session = useAdminSession();
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [authError, setAuthError] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pendingKycCount, setPendingKycCount] = useState(0);
 
   useEffect(() => {
-    if (!session) {
+    if (!isAdminRole(session.user.role)) {
       setPendingKycCount(0);
       return;
     }
@@ -660,7 +691,7 @@ function AdminLayout() {
       window.removeEventListener('focus', onRefresh);
       window.removeEventListener('digiyac:kyc-updated', onRefresh);
     };
-  }, [session?.user.id]);
+  }, [session.user.id, session.user.role]);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -674,20 +705,6 @@ function AdminLayout() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileMenuOpen]);
-
-  async function handleLogin(e: FormEvent) {
-    e.preventDefault();
-    setAuthError(null);
-    try {
-      const res = await api.auth.login({ identifier, password });
-      if (res.data) {
-        saveStoredSession(res.data);
-        setPassword('');
-      }
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Sign in failed');
-    }
-  }
 
   const navItems = [
     { path: '/', label: 'Operations Radar' },
@@ -735,7 +752,7 @@ function AdminLayout() {
                 key={item.path}
                 to={item.path}
                 className={`pressable flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-bold ${
-                  active ? 'bg-[#7356ed] text-[#0b2230]' : 'text-slate-600 hover:bg-slate-100'
+                  active ? 'bg-[#7356ed] text-white' : 'text-[var(--ink-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
                 }`}
               >
                 <span>{item.label}</span>
@@ -751,45 +768,17 @@ function AdminLayout() {
       </div>
 
       <div className="border-t border-[var(--border)] pt-4">
-        {session ? (
-          <div className="space-y-2 text-xs">
-            <div className="font-semibold text-[var(--ink)]">{session.user.fullName}</div>
-            <div className="text-[11px] text-[var(--ink-muted)]">{session.user.role}</div>
-            <button
-              type="button"
-              onClick={clearStoredSession}
-              className="pressable hover-surface w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 text-xs font-semibold text-[var(--ink)]"
-            >
-              Sign out
-            </button>
-          </div>
-        ) : (
-          <form onSubmit={handleLogin} className="space-y-2">
-            <div className="text-xs font-semibold text-[var(--ink)]">Admin Sign In</div>
-            <input
-              required
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="Email or phone"
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)]"
-            />
-            <input
-              required
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password"
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)]"
-            />
-            {authError && <div className="text-[11px] text-[var(--danger)]">{authError}</div>}
-            <button
-              type="submit"
-              className="pressable w-full rounded-full bg-[#7356ed] py-2 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
-            >
-              Sign in
-            </button>
-          </form>
-        )}
+        <div className="space-y-2 text-xs">
+          <div className="font-semibold text-[var(--ink)]">{session.user.fullName}</div>
+          <div className="text-[11px] text-[var(--ink-muted)]">{session.user.role}</div>
+          <button
+            type="button"
+            onClick={clearStoredSession}
+            className="pressable hover-surface w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 text-xs font-semibold text-[var(--ink)]"
+          >
+            Sign out
+          </button>
+        </div>
       </div>
     </>
   );
@@ -877,6 +866,165 @@ function AdminLayout() {
       </div>
     </div>
   );
+}
+
+function AdminLayout() {
+  const session = useAdminSession();
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleLogin(e: FormEvent) {
+    e.preventDefault();
+    setAuthError(null);
+    setSubmitting(true);
+    try {
+      const res = await api.auth.login({ identifier, password });
+      if (res.data) {
+        if (!isAdminRole(res.data.user.role)) {
+          setPassword('');
+          setAuthError('Access denied: An Administrator account is required to access Super Admin.');
+          return;
+        }
+        saveStoredSession(res.data);
+        setPassword('');
+      }
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Sign in failed');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (!session) {
+    return (
+      <div className="flex min-h-dvh flex-col bg-[var(--bg)]">
+        <header className="safe-top flex items-center justify-between border-b border-[var(--border)] px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <img
+              src="/images/digiyac-logo.png"
+              alt=""
+              width={28}
+              height={28}
+              className="h-7 w-7 shrink-0 object-contain"
+            />
+            <div>
+              <div className="font-display text-base font-extrabold tracking-tight text-[var(--ink)]">DIGIYAC Admin</div>
+              <div className="text-[11px] text-[var(--ink-muted)]">Operations &amp; Ledger</div>
+            </div>
+          </div>
+          <ThemeToggle />
+        </header>
+
+        <main className="flex flex-1 items-center justify-center p-4 sm:p-6">
+          <div className="w-full max-w-md rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm sm:p-8">
+            <h1 className="font-display text-2xl font-extrabold text-[var(--ink)]">Super Admin Sign In</h1>
+            <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
+              Sign in with an <strong className="text-[var(--ink)]">ADMIN</strong> or{' '}
+              <strong className="text-[var(--ink)]">SUPER_ADMIN</strong> account to access Ghana operations and ledger controls.
+            </p>
+
+            <form onSubmit={handleLogin} className="mt-6 space-y-4">
+              <div>
+                <label htmlFor="admin-identifier" className="mb-1.5 block text-xs font-semibold text-[var(--ink)]">
+                  Email or phone
+                </label>
+                <input
+                  id="admin-identifier"
+                  required
+                  autoComplete="username"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder="admin@digiyac.com"
+                  className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+                />
+              </div>
+              <div>
+                <label htmlFor="admin-password" className="mb-1.5 block text-xs font-semibold text-[var(--ink)]">
+                  Password
+                </label>
+                <input
+                  id="admin-password"
+                  required
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter password"
+                  className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+                />
+              </div>
+
+              {authError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-tint)] px-3.5 py-2.5 text-xs font-medium text-[var(--danger)]"
+                >
+                  {authError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="pressable min-h-11 w-full rounded-full bg-[#7356ed] py-2.5 text-sm font-bold text-white hover:bg-[#5d43df] disabled:opacity-60"
+              >
+                {submitting ? 'Signing in...' : 'Sign in'}
+              </button>
+            </form>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (!isAdminRole(session.user.role)) {
+    return (
+      <div className="flex min-h-dvh flex-col bg-[var(--bg)]">
+        <header className="safe-top flex items-center justify-between border-b border-[var(--border)] px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <img
+              src="/images/digiyac-logo.png"
+              alt=""
+              width={28}
+              height={28}
+              className="h-7 w-7 shrink-0 object-contain"
+            />
+            <div>
+              <div className="font-display text-base font-extrabold tracking-tight text-[var(--ink)]">DIGIYAC Admin</div>
+              <div className="text-[11px] text-[var(--ink-muted)]">Operations &amp; Ledger</div>
+            </div>
+          </div>
+          <ThemeToggle />
+        </header>
+
+        <main className="flex flex-1 items-center justify-center p-4 sm:p-6">
+          <div className="w-full max-w-md rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center shadow-sm sm:p-8">
+            <span className="inline-flex rounded-full bg-[var(--danger-tint)] px-3 py-1 text-xs font-bold text-[var(--danger)]">
+              Access Restricted
+            </span>
+            <h1 className="font-display mt-3 text-2xl font-extrabold text-[var(--ink)]">
+              Administrator Access Required
+            </h1>
+            <p className="mt-2 text-sm text-[var(--ink-muted)]">
+              You are currently signed in as <strong className="text-[var(--ink)]">{session.user.fullName}</strong> ({session.user.role}).
+              An <strong className="text-[var(--ink)]">ADMIN</strong> or <strong className="text-[var(--ink)]">SUPER_ADMIN</strong> account is required to access Super Admin.
+            </p>
+            <button
+              type="button"
+              onClick={clearStoredSession}
+              className="pressable mt-6 min-h-11 w-full rounded-full bg-[#7356ed] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#5d43df]"
+            >
+              Sign out &amp; switch account
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  return <AuthenticatedAdminWorkspace key={session.user.id} session={session} />;
 }
 
 export function App() {
