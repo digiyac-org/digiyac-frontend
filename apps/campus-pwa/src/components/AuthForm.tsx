@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { api, DEFAULT_UNIVERSITY_ID, saveStoredSession } from '@digiyac/shared';
 import { LegalModal, type LegalDoc } from './LegalModal';
 
@@ -11,6 +12,7 @@ interface AuthFormProps {
   onSignupIntentChange?: (intent: SignupIntent) => void;
   onModeChange: (mode: AuthMode) => void;
   onBackToRole?: () => void;
+  onNavigateAway?: () => void;
   onSuccess: (intent: SignupIntent) => void;
   headingId?: string;
   appearance?: 'default' | 'split' | 'focused';
@@ -40,6 +42,7 @@ export function AuthForm({
   onSignupIntentChange,
   onModeChange,
   onBackToRole,
+  onNavigateAway,
   onSuccess,
   headingId,
   appearance = 'default',
@@ -799,9 +802,19 @@ export function AuthForm({
 
             <form onSubmit={handleSubmit} className="login-form">
               <div className="login-field">
-                <label htmlFor="auth-password" className="login-label">
-                  Password
-                </label>
+                <div className="login-label-row">
+                  <label htmlFor="auth-password" className="login-label">
+                    Password
+                  </label>
+                  <Link
+                    to="/forgot-password"
+                    state={{ identifier: identifier.trim() }}
+                    onClick={onNavigateAway}
+                    className="login-forgot-link"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
                 <div className="relative">
                   <input
                     id="auth-password"
@@ -1133,7 +1146,18 @@ export function AuthForm({
               >
                 Password
               </label>
-              {mode === 'register' && <span className="text-xs text-slate-500">8+ characters</span>}
+              {mode === 'register' ? (
+                <span className="text-xs text-slate-500">8+ characters</span>
+              ) : (
+                <Link
+                  to="/forgot-password"
+                  state={{ identifier: identifier.trim() }}
+                  onClick={onNavigateAway}
+                  className="text-xs font-semibold text-[#4c35c8] hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              )}
             </div>
             <div className="relative">
               <input
@@ -1194,7 +1218,7 @@ export function AuthForm({
         <button
           type="submit"
           disabled={busy}
-          className={`pressable mt-1 min-h-12 w-full rounded-full bg-[#7356ed] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#5d43df] disabled:opacity-60 ${
+          className={`pressable mt-1 min-h-12 w-full rounded-full bg-[#7356ed] px-6 text-sm font-bold text-white hover:bg-[#5d43df] disabled:opacity-60 ${
             isSplitAppearance ? 'auth-form__submit' : ''
           }`}
         >

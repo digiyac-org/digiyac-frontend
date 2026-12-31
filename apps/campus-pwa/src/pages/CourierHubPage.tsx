@@ -7,7 +7,6 @@ import {
   CAMPUS_LANDMARKS,
   DEFAULT_UNIVERSITY_ID,
   formatMinorCurrency,
-  saveStoredSession,
   type DeliveryOrderResponse,
   type DispatchOfferResponse,
   type RunnerKycResponse,
@@ -147,8 +146,8 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
           session.user.role !== 'SUPER_ADMIN'
         ) {
           try {
-            const refreshed = await api.auth.refresh();
-            if (refreshed.data) saveStoredSession(refreshed.data);
+            // api.auth.refresh() rotates and persists atomically under the cross-tab refresh lock.
+            await api.auth.refresh();
           } catch {
             // keep existing session if refresh transiently fails
           }

@@ -117,7 +117,26 @@ export interface UserSummary {
 export interface AuthTokenResponse {
   accessToken: string;
   expiresInSeconds: number;
+  refreshToken?: string | null;
+  refreshExpiresInSeconds?: number;
   user: UserSummary;
+}
+
+export interface RefreshTokenRequest {
+  refreshToken?: string;
+}
+
+export interface LogoutRequest {
+  refreshToken?: string;
+}
+
+export interface PasswordResetRequest {
+  identifier: string;
+}
+
+export interface PasswordResetConfirmRequest {
+  token: string;
+  newPassword: string;
 }
 
 export interface RegisterUserRequest {
@@ -524,12 +543,24 @@ export function getStoredSession(): AuthTokenResponse | null {
   }
 }
 
+let sessionEpoch = 0;
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === SESSION_STORAGE_KEY || e.key === null) {
+      sessionEpoch += 1;
+    }
+  });
+}
+
 export function saveStoredSession(session: AuthTokenResponse): void {
+  sessionEpoch += 1;
   window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
   window.dispatchEvent(new CustomEvent(SESSION_EVENT));
 }
 
 export function clearStoredSession(): void {
+  sessionEpoch += 1;
   try {
     window.localStorage.removeItem(SESSION_STORAGE_KEY);
     const keysToRemove: string[] = [];
@@ -630,17 +661,213 @@ export class ApiError extends Error {
 
 export interface FetchApiOptions extends RequestInit {
   skipSessionClearOn401?: boolean;
+  skipAutoRefresh?: boolean;
+}
+
+const NON_REFRESHABLE_AUTH_PATHS = [
+  '/api/v1/auth/login',
+  '/api/v1/auth/register',
+  '/api/v1/auth/guest',
+  '/api/v1/auth/refresh',
+  '/api/v1/auth/logout',
+  '/api/v1/auth/logout-all',
+  '/api/v1/auth/password-reset/',
+];
+
+function isNonRefreshableAuthPath(path: string): boolean {
+  return NON_REFRESHABLE_AUTH_PATHS.some((prefix) => path.startsWith(prefix));
+}
+
+type RefreshOutcome =
+  | { status: 'rotated'; session: AuthTokenResponse }
+  | { status: 'invalidated'; message: string; httpStatus: number }
+  | { status: 'transient_failure'; message: string; httpStatus: number };
+
+interface InFlightRefresh {
+  userId: string;
+  startEpoch: number;
+  promise: Promise<RefreshOutcome>;
+}
+
+let inFlightRefresh: InFlightRefresh | null = null;
+
+async function withCrossTabRefreshLock<T>(work: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+    return navigator.locks.request('digiyac-auth-refresh', work);
+  }
+  return work();
+}
+
+async function refreshStoredSession(options: {
+  expectedUserId: string;
+  failedAccessToken?: string;
+  forceRotate?: boolean;
+}): Promise<RefreshOutcome> {
+  const { expectedUserId, failedAccessToken, forceRotate = false } = options;
+
+  if (
+    inFlightRefresh &&
+    inFlightRefresh.userId === expectedUserId &&
+    inFlightRefresh.startEpoch === sessionEpoch
+  ) {
+    return inFlightRefresh.promise;
+  }
+
+  const startEpoch = sessionEpoch;
+  const promise = withCrossTabRefreshLock<RefreshOutcome>(async () => {
+    const latest = getStoredSession();
+    if (!latest || latest.user.id !== expectedUserId) {
+      return { status: 'transient_failure', message: 'Session changed', httpStatus: 401 };
+    }
+    if (!forceRotate && failedAccessToken && latest.accessToken !== failedAccessToken) {
+      return { status: 'rotated', session: latest };
+    }
+
+    const refreshTokenToUse = latest.refreshToken ?? null;
+    const accessTokenToUse = latest.accessToken;
+    const lockEpoch = sessionEpoch;
+
+    try {
+      const headers: Record<string, string> = {};
+      let body: string | undefined;
+      if (refreshTokenToUse) {
+        headers['Content-Type'] = 'application/json';
+        body = JSON.stringify({ refreshToken: refreshTokenToUse });
+      } else {
+        headers['Authorization'] = `Bearer ${accessTokenToUse}`;
+      }
+
+      const response = await fetch('/api/v1/auth/refresh', {
+        method: 'POST',
+        headers,
+        body,
+      });
+      const text = await response.text();
+      let payload: ApiResponse<AuthTokenResponse> | null = null;
+      try {
+        payload = text ? (JSON.parse(text) as ApiResponse<AuthTokenResponse>) : null;
+      } catch {
+        payload = null;
+      }
+
+      // Re-verify storage identity before mutating so cross-tab account switches or logouts are never clobbered.
+      const currentAfter = getStoredSession();
+      if (
+        sessionEpoch !== lockEpoch ||
+        !currentAfter ||
+        currentAfter.user.id !== expectedUserId ||
+        (currentAfter.refreshToken ?? null) !== refreshTokenToUse ||
+        currentAfter.accessToken !== accessTokenToUse
+      ) {
+        return { status: 'transient_failure', message: 'Session superseded', httpStatus: 401 };
+      }
+
+      if (!response.ok || !payload?.success || !payload.data?.accessToken) {
+        const message = payload?.message || `Request failed (${response.status})`;
+        if (response.status === 401 || response.status === 403) {
+          clearStoredSession();
+          return { status: 'invalidated', message, httpStatus: response.status };
+        }
+        return { status: 'transient_failure', message, httpStatus: response.status || 503 };
+      }
+
+      saveStoredSession(payload.data);
+      return { status: 'rotated', session: payload.data };
+    } catch {
+      return {
+        status: 'transient_failure',
+        message: 'Network error while refreshing session',
+        httpStatus: 503,
+      };
+    }
+  }).finally(() => {
+    if (inFlightRefresh?.promise === promise) {
+      inFlightRefresh = null;
+    }
+  });
+
+  inFlightRefresh = { userId: expectedUserId, startEpoch, promise };
+  return promise;
+}
+
+export async function logoutSession(allDevices = false): Promise<void> {
+  const snapshot = getStoredSession();
+  // Immediately clear local storage & bump sessionEpoch BEFORE awaiting network calls so
+  // in-flight refreshes cannot resurrect the session and another tab's new login cannot be wiped.
+  clearStoredSession();
+
+  if (!snapshot?.accessToken && !snapshot?.refreshToken) {
+    return;
+  }
+
+  const endpoint = allDevices ? '/api/v1/auth/logout-all' : '/api/v1/auth/logout';
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 3000);
+  try {
+    let status = 401;
+    if (snapshot.accessToken) {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        keepalive: true,
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${snapshot.accessToken}`,
+        },
+        body:
+          !allDevices && snapshot.refreshToken
+            ? JSON.stringify({ refreshToken: snapshot.refreshToken })
+            : undefined,
+      });
+      status = res.status;
+    }
+
+    // If the 15-min access JWT was already expired, silently exchange the snapshotted refresh token
+    // (without touching localStorage) so the server-side refresh family / token_version is still revoked.
+    if (status === 401 && snapshot.refreshToken) {
+      const rotRes = await fetch('/api/v1/auth/refresh', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: snapshot.refreshToken }),
+      });
+      if (rotRes.ok) {
+        const rotJson = (await rotRes.json().catch(() => null)) as ApiResponse<AuthTokenResponse> | null;
+        const freshAccess = rotJson?.data?.accessToken;
+        const freshRefresh = rotJson?.data?.refreshToken ?? snapshot.refreshToken;
+        if (freshAccess) {
+          await fetch(endpoint, {
+            method: 'POST',
+            keepalive: true,
+            signal: controller.signal,
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${freshAccess}`,
+            },
+            body: !allDevices && freshRefresh ? JSON.stringify({ refreshToken: freshRefresh }) : undefined,
+          });
+        }
+      }
+    }
+  } catch {
+    // Best-effort server revocation; local session is already scrubbed.
+  } finally {
+    window.clearTimeout(timeout);
+  }
 }
 
 export async function fetchApi<T>(path: string, init?: FetchApiOptions): Promise<ApiResponse<T>> {
   const session = getStoredSession();
-  const { skipSessionClearOn401, ...requestInit } = init ?? {};
+  const requestStartEpoch = sessionEpoch;
+  const { skipSessionClearOn401, skipAutoRefresh, ...requestInit } = init ?? {};
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(requestInit.headers as Record<string, string> | undefined),
   };
-  if (session?.accessToken && !headers['Authorization']) {
-    headers['Authorization'] = `Bearer ${session.accessToken}`;
+  const usedAccessToken = !headers['Authorization'] ? session?.accessToken : undefined;
+  const usedUserId = usedAccessToken ? session?.user.id : undefined;
+  if (usedAccessToken) {
+    headers['Authorization'] = `Bearer ${usedAccessToken}`;
   }
 
   const response = await fetch(path, {
@@ -656,9 +883,47 @@ export async function fetchApi<T>(path: string, init?: FetchApiOptions): Promise
     payload = null;
   }
 
+  let attemptedRefreshTransientFailure = false;
+  if (
+    response.status === 401 &&
+    !skipAutoRefresh &&
+    usedAccessToken &&
+    usedUserId &&
+    !isNonRefreshableAuthPath(path) &&
+    session?.refreshToken
+  ) {
+    const outcome = await refreshStoredSession({
+      expectedUserId: usedUserId,
+      failedAccessToken: usedAccessToken,
+    });
+    if (outcome.status === 'rotated' && outcome.session.user.id === usedUserId) {
+      return fetchApi<T>(path, {
+        ...init,
+        skipAutoRefresh: true,
+        headers: {
+          ...(requestInit.headers as Record<string, string> | undefined),
+          Authorization: `Bearer ${outcome.session.accessToken}`,
+        },
+      });
+    }
+    if (outcome.status === 'transient_failure') {
+      attemptedRefreshTransientFailure = true;
+    }
+  }
+
   if (!response.ok || !payload?.success) {
-    if (response.status === 401 && session?.accessToken && !skipSessionClearOn401) {
-      clearStoredSession();
+    if (
+      response.status === 401 &&
+      usedAccessToken &&
+      usedUserId &&
+      !skipSessionClearOn401 &&
+      !attemptedRefreshTransientFailure &&
+      sessionEpoch === requestStartEpoch
+    ) {
+      const current = getStoredSession();
+      if (current?.accessToken === usedAccessToken && current.user.id === usedUserId) {
+        clearStoredSession();
+      }
     }
     throw new ApiError(payload?.message || `Request failed (${response.status})`, response.status);
   }
@@ -671,16 +936,82 @@ export const api = {
   },
   auth: {
     register: (body: RegisterUserRequest) =>
-      fetchApi<AuthTokenResponse>('/api/v1/auth/register', { method: 'POST', body: JSON.stringify(body) }),
+      fetchApi<AuthTokenResponse>('/api/v1/auth/register', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        skipSessionClearOn401: true,
+        skipAutoRefresh: true,
+      }),
     login: (body: LoginRequest) =>
-      fetchApi<AuthTokenResponse>('/api/v1/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+      fetchApi<AuthTokenResponse>('/api/v1/auth/login', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        skipSessionClearOn401: true,
+        skipAutoRefresh: true,
+      }),
     guest: (body: GuestCheckoutRequest) =>
-      fetchApi<AuthTokenResponse>('/api/v1/auth/guest', { method: 'POST', body: JSON.stringify(body) }),
+      fetchApi<AuthTokenResponse>('/api/v1/auth/guest', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        skipSessionClearOn401: true,
+        skipAutoRefresh: true,
+      }),
     me: () => fetchApi<UserSummary>('/api/v1/auth/me', { skipSessionClearOn401: true }),
-    refresh: () =>
-      fetchApi<AuthTokenResponse>('/api/v1/auth/refresh', {
+    refresh: async (overrideRefreshToken?: string): Promise<ApiResponse<AuthTokenResponse>> => {
+      if (overrideRefreshToken) {
+        return fetchApi<AuthTokenResponse>('/api/v1/auth/refresh', {
+          method: 'POST',
+          body: JSON.stringify({ refreshToken: overrideRefreshToken }),
+          skipSessionClearOn401: true,
+          skipAutoRefresh: true,
+        });
+      }
+      const current = getStoredSession();
+      if (!current?.user.id) {
+        throw new ApiError('Refresh token or active session is required', 401);
+      }
+      const outcome = await refreshStoredSession({
+        expectedUserId: current.user.id,
+        forceRotate: true,
+      });
+      if (outcome.status === 'rotated') {
+        return {
+          success: true,
+          message: 'Session refreshed',
+          data: outcome.session,
+          timestamp: new Date().toISOString(),
+        };
+      }
+      throw new ApiError(outcome.message, outcome.httpStatus);
+    },
+    logout: (refreshToken?: string) => {
+      const tokenToUse = refreshToken ?? getStoredSession()?.refreshToken ?? undefined;
+      return fetchApi<void>('/api/v1/auth/logout', {
+        method: 'POST',
+        body: tokenToUse ? JSON.stringify({ refreshToken: tokenToUse }) : undefined,
+        skipSessionClearOn401: true,
+        skipAutoRefresh: true,
+      });
+    },
+    logoutAll: () =>
+      fetchApi<void>('/api/v1/auth/logout-all', {
         method: 'POST',
         skipSessionClearOn401: true,
+        skipAutoRefresh: true,
+      }),
+    requestPasswordReset: (body: PasswordResetRequest) =>
+      fetchApi<void>('/api/v1/auth/password-reset/request', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        skipSessionClearOn401: true,
+        skipAutoRefresh: true,
+      }),
+    confirmPasswordReset: (body: PasswordResetConfirmRequest) =>
+      fetchApi<void>('/api/v1/auth/password-reset/confirm', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        skipSessionClearOn401: true,
+        skipAutoRefresh: true,
       }),
   },
   runners: {

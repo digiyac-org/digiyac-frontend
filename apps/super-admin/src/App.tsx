@@ -4,7 +4,7 @@ import maplibregl from 'maplibre-gl';
 import {
   api,
   CAMPUS_LANDMARKS,
-  clearStoredSession,
+  logoutSession,
   formatMinorCurrency,
   getStoredSession,
   saveStoredSession,
@@ -664,6 +664,17 @@ function CourierKycQueuePage() {
 function AuthenticatedAdminWorkspace({ session }: { session: AuthTokenResponse }) {
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  async function handleSignOut() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await logoutSession(false);
+    } finally {
+      setLoggingOut(false);
+    }
+  }
   const [pendingKycCount, setPendingKycCount] = useState(0);
 
   useEffect(() => {
@@ -773,10 +784,11 @@ function AuthenticatedAdminWorkspace({ session }: { session: AuthTokenResponse }
           <div className="text-[11px] text-[var(--ink-muted)]">{session.user.role}</div>
           <button
             type="button"
-            onClick={clearStoredSession}
-            className="pressable hover-surface w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 text-xs font-semibold text-[var(--ink)]"
+            disabled={loggingOut}
+            onClick={() => void handleSignOut()}
+            className="pressable hover-surface w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 text-xs font-semibold text-[var(--ink)] disabled:opacity-60"
           >
-            Sign out
+            {loggingOut ? 'Signing out...' : 'Sign out'}
           </button>
         </div>
       </div>
@@ -870,6 +882,17 @@ function AuthenticatedAdminWorkspace({ session }: { session: AuthTokenResponse }
 
 function AdminLayout() {
   const session = useAdminSession();
+  const [switchingAccount, setSwitchingAccount] = useState(false);
+
+  async function handleSwitchAccount() {
+    if (switchingAccount) return;
+    setSwitchingAccount(true);
+    try {
+      await logoutSession(false);
+    } finally {
+      setSwitchingAccount(false);
+    }
+  }
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
@@ -1013,10 +1036,11 @@ function AdminLayout() {
             </p>
             <button
               type="button"
-              onClick={clearStoredSession}
-              className="pressable mt-6 min-h-11 w-full rounded-full bg-[#7356ed] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#5d43df]"
+              disabled={switchingAccount}
+              onClick={() => void handleSwitchAccount()}
+              className="pressable mt-6 min-h-11 w-full rounded-full bg-[#7356ed] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#5d43df] disabled:opacity-60"
             >
-              Sign out &amp; switch account
+              {switchingAccount ? 'Signing out...' : 'Sign out & switch account'}
             </button>
           </div>
         </main>
