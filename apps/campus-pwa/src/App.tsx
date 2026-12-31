@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { api, clearStoredSession, saveStoredSession } from '@digiyac/shared';
+import { api, logoutSession } from '@digiyac/shared';
 import { AuthSheet } from './components/AuthSheet';
 import { BrandLogo } from './components/BrandLogo';
 import { SiteFooter } from './components/SiteFooter';
@@ -9,6 +9,8 @@ import { useSession } from './hooks/useSession';
 import { ActivityPage } from './pages/ActivityPage';
 import { OrderChatPage } from './pages/OrderChatPage';
 import { AuthPage } from './pages/AuthPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import {
   AboutPage,
@@ -54,6 +56,17 @@ function AppShell() {
   const session = useSession();
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'guest'>('login');
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  async function handleLogout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await logoutSession(false);
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   function openAuth(mode: 'login' | 'register' | 'guest' = 'login') {
     setAuthMode(mode);
@@ -69,10 +82,8 @@ function AppShell() {
         const meRes = await api.auth.me();
         if (cancelled || !meRes.data || !session) return;
         if (meRes.data.role !== session.user.role) {
-          const refreshed = await api.auth.refresh();
-          if (!cancelled && refreshed.data) {
-            saveStoredSession(refreshed.data);
-          }
+          // api.auth.refresh() rotates and persists atomically under the cross-tab refresh lock.
+          await api.auth.refresh();
         }
       } catch {
         // ignore transient background sync errors
@@ -88,7 +99,11 @@ function AppShell() {
     };
   }, [session?.user.id, session?.user.role]);
 
-  const isAuthRoute = location.pathname === '/login' || location.pathname === '/signup';
+  const isAuthRoute =
+    location.pathname === '/login' ||
+    location.pathname === '/signup' ||
+    location.pathname === '/forgot-password' ||
+    location.pathname === '/reset-password';
   const isHome = location.pathname === '/';
   const isSend = location.pathname.startsWith('/send');
   const isOrders = location.pathname.startsWith('/orders') || location.pathname.startsWith('/d/');
@@ -104,6 +119,8 @@ function AppShell() {
       <Routes>
         <Route path="/login" element={<AuthPage initialMode="login" />} />
         <Route path="/signup" element={<AuthPage initialMode="register" />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
       </Routes>
     );
   }
@@ -188,10 +205,11 @@ function AppShell() {
                 </span>
                 <button
                   type="button"
-                  onClick={clearStoredSession}
-                  className="pressable inline-flex min-h-9 items-center whitespace-nowrap rounded-full bg-[#7356ed] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#5d43df] sm:min-h-10 sm:px-4 sm:py-2"
+                  disabled={loggingOut}
+                  onClick={() => void handleLogout()}
+                  className="pressable inline-flex min-h-9 items-center whitespace-nowrap rounded-full bg-[#7356ed] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#5d43df] disabled:opacity-60 sm:min-h-10 sm:px-4 sm:py-2"
                 >
-                  Log out
+                  {loggingOut ? 'Logging out...' : 'Log out'}
                 </button>
               </>
             ) : (

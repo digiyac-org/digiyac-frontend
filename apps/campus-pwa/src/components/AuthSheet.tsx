@@ -70,6 +70,7 @@ export function AuthSheet({ open, initialMode = 'login', onClose, onAuthenticate
           mode={mode}
           headingId="auth-sheet-title"
           onModeChange={setMode}
+          onNavigateAway={onClose}
           onSuccess={() => {
             onAuthenticated?.();
             onClose();

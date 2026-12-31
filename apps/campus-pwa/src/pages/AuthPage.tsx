@@ -24,7 +24,15 @@ export function getSafeRedirectPath(raw: unknown): string | null {
   try {
     const parsed = new URL(raw, window.location.origin);
     if (parsed.origin !== window.location.origin) return null;
-    if (parsed.pathname === '/login' || parsed.pathname === '/signup') return null;
+    const normalizedPath = parsed.pathname.toLowerCase().replace(/\/+$/, '');
+    if (
+      normalizedPath === '/login' ||
+      normalizedPath === '/signup' ||
+      normalizedPath === '/forgot-password' ||
+      normalizedPath === '/reset-password'
+    ) {
+      return null;
+    }
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
     return null;
