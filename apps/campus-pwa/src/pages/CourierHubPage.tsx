@@ -18,6 +18,7 @@ import {
 } from '@digiyac/shared';
 import { KycStatusBadge, OrderStatusBadge } from '../components/StatusBadge';
 import { TravelerTripsCard } from '../components/TravelerTripsCard';
+import { CourierProductShowcase } from '../components/ProductDeviceShowcase';
 import { useSession } from '../hooks/useSession';
 
 interface CourierHubPageProps {
@@ -332,29 +333,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
   }
 
   if (!session) {
-    return (
-      <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center sm:p-8">
-        <h1 className="font-display text-2xl font-extrabold text-[#0b2230]">Deliver &amp; earn across Takoradi</h1>
-        <p className="mt-2 text-sm text-slate-600">
-          Keep 80% of every delivery fee. Create an account and complete quick courier KYC to get started.
-        </p>
-        <div className="mt-6 flex flex-col gap-3">
-          <Link
-            to="/signup?intent=courier"
-            className="pressable inline-flex min-h-11 items-center justify-center rounded-full bg-[#7356ed] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#5d43df]"
-          >
-            Apply as courier
-          </Link>
-          <button
-            type="button"
-            onClick={onRequireAuth}
-            className="text-xs font-semibold text-slate-600 underline decoration-slate-300 underline-offset-4 hover:text-[#0b2230]"
-          >
-            Already a courier? Log in
-          </button>
-        </div>
-      </div>
-    );
+    return <CourierProductShowcase onRequireAuth={onRequireAuth} />;
   }
 
   if (loading && !kyc && !kycMissing) {

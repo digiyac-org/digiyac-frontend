@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, formatMinorCurrency, type DeliveryOrderResponse } from '@digiyac/shared';
 import { OrderStatusBadge } from '../components/StatusBadge';
+import { ActivityProductShowcase } from '../components/ProductDeviceShowcase';
 import { useSession } from '../hooks/useSession';
 
 interface ActivityPageProps {
@@ -58,21 +59,7 @@ export function ActivityPage({ onRequireAuth }: ActivityPageProps) {
   }
 
   if (!session) {
-    return (
-      <div className="mx-auto max-w-md rounded-2xl bg-[var(--surface)] p-6 text-center sm:p-8">
-        <h1 className="font-display text-xl font-bold text-[var(--ink)]">Track your sent packages</h1>
-        <p className="mt-2 text-sm text-[var(--ink-muted)]">
-          Sign in to view delivery status, shareable recipient links, and order history.
-        </p>
-        <button
-          type="button"
-          onClick={onRequireAuth}
-          className="pressable mt-5 min-h-11 rounded-full bg-[#7356ed] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#5d43df]"
-        >
-          Sign in to view activity
-        </button>
-      </div>
-    );
+    return <ActivityProductShowcase onRequireAuth={onRequireAuth} />;
   }
 
   return (
