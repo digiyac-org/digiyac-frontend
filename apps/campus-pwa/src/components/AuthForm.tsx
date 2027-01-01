@@ -1,7 +1,20 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { api, DEFAULT_UNIVERSITY_ID, saveStoredSession } from '@digiyac/shared';
+import {
+  api,
+  DEFAULT_UNIVERSITY_ID,
+  saveStoredSession,
+  type OtpChallengeResponse,
+  type OtpChannel,
+} from '@digiyac/shared';
 import { LegalModal, type LegalDoc } from './LegalModal';
+import {
+  EMPTY_OTP_SLOTS,
+  OtpCodeInputs,
+  isOtpSlotsComplete,
+  joinOtpSlots,
+  type OtpDigitSlots,
+} from './OtpCodeInputs';
 
 export type AuthMode = 'login' | 'register' | 'guest';
 export type SignupIntent = 'customer' | 'courier';
@@ -19,22 +32,54 @@ interface AuthFormProps {
   hideIntentToggle?: boolean;
 }
 
-type WizardStep = 1 | 2 | 3 | 4 | 5;
+type WizardStep = 1 | 2 | 3 | 4 | 5 | 6;
 type LoginStep = 1 | 2;
+type SignupOtpChannel = 'SMS' | 'EMAIL';
 type RegisteredSession = NonNullable<Awaited<ReturnType<typeof api.auth.register>>['data']>;
+
+interface VerifiedSignupContact {
+  token: string;
+  channel: OtpChannel;
+  destinationKey: string;
+  maskedDestination: string;
+  expiresAtMs: number;
+}
 
 const INPUT_CLASS =
   'h-12 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm font-medium text-[#0b2230] placeholder:text-slate-500 outline-none transition-[border-color,background-color] duration-150 focus:border-[#7356ed]';
 
 const CITY_OPTIONS = [
-  'Takoradi, Ghana',
-  'Cape Coast, Ghana',
-  'Kumasi, Ghana',
   'Accra, Ghana',
+  'Takoradi, Ghana',
+  'Kumasi, Ghana',
+  'Cape Coast, Ghana',
+  'Tema, Ghana',
+  'Tamale, Ghana',
 ] as const;
 
 const TERMS_ERROR_MESSAGE =
   'Please agree to the DIGIYAC Terms of Service and Privacy Policy to create your account.';
+
+function normalizeDestinationKey(channel: SignupOtpChannel, rawPhone: string, rawEmail: string): string {
+  if (channel === 'EMAIL') {
+    return rawEmail.trim().toLowerCase();
+  }
+  const compact = rawPhone.trim().replace(/[\s()-]+/g, '');
+  if (/^0[0-9]{9}$/.test(compact)) {
+    return `+233${compact.slice(1)}`;
+  }
+  if (/^233[0-9]{9}$/.test(compact)) {
+    return `+${compact}`;
+  }
+  return compact;
+}
+
+function computeResendSeconds(resendAvailableAt: string | null | undefined): number {
+  if (!resendAvailableAt) return 0;
+  const parsed = Date.parse(resendAvailableAt);
+  if (Number.isNaN(parsed)) return 0;
+  return Math.max(0, Math.ceil((parsed - Date.now()) / 1000));
+}
 
 export function AuthForm({
   mode,
@@ -65,8 +110,316 @@ export function AuthForm({
   const [legalDoc, setLegalDoc] = useState<LegalDoc>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [completedSession, setCompletedSession] = useState<RegisteredSession | null>(null);
+  const [otpChannel, setOtpChannel] = useState<SignupOtpChannel>('SMS');
+  const [otpChallenge, setOtpChallenge] = useState<OtpChallengeResponse | null>(null);
+  const [otpSlots, setOtpSlots] = useState<OtpDigitSlots>(EMPTY_OTP_SLOTS);
+  const [otpFocusSignal, setOtpFocusSignal] = useState(0);
+  const [verifiedContact, setVerifiedContact] = useState<VerifiedSignupContact | null>(null);
+  const [resendSecondsLeft, setResendSecondsLeft] = useState(0);
+  const [resendReadyNotice, setResendReadyNotice] = useState('');
+  const [awaitingModalOtp, setAwaitingModalOtp] = useState(false);
+  const [tokenExpiredRecovery, setTokenExpiredRecovery] = useState(false);
+  const [recoveryChannel, setRecoveryChannel] = useState<SignupOtpChannel | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const otpFlowEpochRef = useRef(0);
+  const otpRequestingRef = useRef(false);
+  const otpSubmittingRef = useRef(false);
+  const formSubmittingRef = useRef(false);
+  const returnToTermsAfterOtpRef = useRef(false);
+  const lastAutoSubmittedRef = useRef<string | null>(null);
+
+  function syncIdleBusyIfMounted() {
+    if (
+      mountedRef.current &&
+      !otpRequestingRef.current &&
+      !otpSubmittingRef.current &&
+      !formSubmittingRef.current
+    ) {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      otpFlowEpochRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    otpFlowEpochRef.current += 1;
+    returnToTermsAfterOtpRef.current = false;
+    setError(null);
+    setTokenExpiredRecovery(false);
+    setRecoveryChannel(null);
+    setAwaitingModalOtp(false);
+    setResendReadyNotice('');
+    setBusy(false);
+    if (mode !== 'register') {
+      setOtpChallenge(null);
+      setOtpSlots(EMPTY_OTP_SLOTS);
+      setVerifiedContact(null);
+      setResendSecondsLeft(0);
+      lastAutoSubmittedRef.current = null;
+    }
+  }, [mode]);
+
+  useEffect(() => {
+    const initial = computeResendSeconds(otpChallenge?.resendAvailableAt);
+    setResendSecondsLeft(initial);
+    setResendReadyNotice('');
+    if (initial <= 0 || !otpChallenge?.resendAvailableAt) {
+      return;
+    }
+    const targetIso = otpChallenge.resendAvailableAt;
+    const timerId = window.setInterval(() => {
+      const remaining = computeResendSeconds(targetIso);
+      setResendSecondsLeft(remaining);
+      if (remaining <= 0) {
+        window.clearInterval(timerId);
+        setResendReadyNotice('You can request a new verification code now.');
+      }
+    }, 1000);
+    return () => window.clearInterval(timerId);
+  }, [otpChallenge?.challengeId, otpChallenge?.resendAvailableAt]);
+
+  function clearOtpVerificationState() {
+    otpFlowEpochRef.current += 1;
+    setOtpChallenge(null);
+    setOtpSlots(EMPTY_OTP_SLOTS);
+    setVerifiedContact(null);
+    setResendSecondsLeft(0);
+    setResendReadyNotice('');
+    setAwaitingModalOtp(false);
+    setTokenExpiredRecovery(false);
+    setRecoveryChannel(null);
+    lastAutoSubmittedRef.current = null;
+  }
+
+  function handlePhoneChange(nextPhone: string) {
+    setPhone(nextPhone);
+    setError(null);
+    setTokenExpiredRecovery(false);
+    setRecoveryChannel(null);
+    if (
+      verifiedContact &&
+      verifiedContact.channel !== 'EMAIL' &&
+      normalizeDestinationKey('SMS', nextPhone, email) !== verifiedContact.destinationKey
+    ) {
+      setVerifiedContact(null);
+    }
+    if (otpChallenge && otpChallenge.channel !== 'EMAIL') {
+      otpFlowEpochRef.current += 1;
+      setOtpChallenge(null);
+      setOtpSlots(EMPTY_OTP_SLOTS);
+      setResendSecondsLeft(0);
+      setResendReadyNotice('');
+      lastAutoSubmittedRef.current = null;
+    }
+  }
+
+  function handleEmailChange(nextEmail: string) {
+    setEmail(nextEmail);
+    setError(null);
+    setTokenExpiredRecovery(false);
+    setRecoveryChannel(null);
+    if (
+      verifiedContact &&
+      verifiedContact.channel === 'EMAIL' &&
+      normalizeDestinationKey('EMAIL', phone, nextEmail) !== verifiedContact.destinationKey
+    ) {
+      setVerifiedContact(null);
+    }
+    if (otpChallenge && otpChallenge.channel === 'EMAIL') {
+      otpFlowEpochRef.current += 1;
+      setOtpChallenge(null);
+      setOtpSlots(EMPTY_OTP_SLOTS);
+      setResendSecondsLeft(0);
+      setResendReadyNotice('');
+      lastAutoSubmittedRef.current = null;
+    }
+  }
+
+  function hasValidVerificationForCurrentContact(channelToCheck: SignupOtpChannel): boolean {
+    if (!verifiedContact) return false;
+    if (verifiedContact.expiresAtMs <= Date.now() + 5_000) return false;
+    if (channelToCheck === 'EMAIL' && verifiedContact.channel !== 'EMAIL') return false;
+    if (channelToCheck === 'SMS' && verifiedContact.channel === 'EMAIL') return false;
+    return normalizeDestinationKey(channelToCheck, phone, email) === verifiedContact.destinationKey;
+  }
+
+  function handleRegisterError(err: unknown) {
+    const message =
+      err instanceof Error ? err.message : 'Unable to create your account. Review your details and try again.';
+    const requiresSmsUpgrade = /verify this phone via SMS/i.test(message);
+    if (
+      requiresSmsUpgrade ||
+      /verification token|verify (?:your|this) phone|4-digit code/i.test(message)
+    ) {
+      setVerifiedContact(null);
+      setTokenExpiredRecovery(true);
+      if (requiresSmsUpgrade) {
+        setOtpChannel('SMS');
+        setRecoveryChannel('SMS');
+      } else {
+        setRecoveryChannel(otpChannel);
+      }
+    }
+    setError(message);
+  }
+
+  async function requestSignupOtp(targetChannel: SignupOtpChannel): Promise<boolean> {
+    if (otpRequestingRef.current || otpSubmittingRef.current) {
+      return false;
+    }
+    const destination = targetChannel === 'EMAIL' ? email.trim() : phone.trim();
+    if (!destination) {
+      setError(
+        targetChannel === 'EMAIL'
+          ? 'Enter your email address to receive a verification code.'
+          : 'Enter your Ghana or international phone number to receive a code.',
+      );
+      return false;
+    }
+    const epoch = ++otpFlowEpochRef.current;
+    otpRequestingRef.current = true;
+    setBusy(true);
+    setError(null);
+    setTokenExpiredRecovery(false);
+    setRecoveryChannel(null);
+    try {
+      const res = await api.auth.requestOtp({
+        channel: targetChannel,
+        purpose: 'SIGNUP',
+        destination,
+      });
+      if (!mountedRef.current || epoch !== otpFlowEpochRef.current) {
+        return false;
+      }
+      if (!res.data) {
+        setError('Could not send verification code. Please try again.');
+        return false;
+      }
+      setOtpChannel(targetChannel);
+      setOtpChallenge(res.data);
+      setOtpSlots(EMPTY_OTP_SLOTS);
+      setVerifiedContact(null);
+      setResendReadyNotice('');
+      lastAutoSubmittedRef.current = null;
+      setOtpFocusSignal((n) => n + 1);
+      return true;
+    } catch (err) {
+      if (!mountedRef.current || epoch !== otpFlowEpochRef.current) {
+        return false;
+      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not send verification code. Check your details and try again.',
+      );
+      return false;
+    } finally {
+      otpRequestingRef.current = false;
+      syncIdleBusyIfMounted();
+    }
+  }
+
+  async function verifySignupOtp(codeCandidate: string) {
+    const cleanCode = codeCandidate.replace(/\D/g, '');
+    if (!otpChallenge || cleanCode.length !== 4 || otpSubmittingRef.current || otpRequestingRef.current) {
+      return;
+    }
+    const epoch = otpFlowEpochRef.current;
+    otpSubmittingRef.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.auth.verifyOtp({
+        challengeId: otpChallenge.challengeId,
+        code: cleanCode,
+      });
+      if (!mountedRef.current || epoch !== otpFlowEpochRef.current) {
+        return;
+      }
+      if (!res.data?.verified || !res.data.verificationToken) {
+        setError('Verification failed. Check the 4-digit code and try again.');
+        return;
+      }
+      const verifiedChannel: SignupOtpChannel = res.data.channel === 'EMAIL' ? 'EMAIL' : 'SMS';
+      const nextVerified: VerifiedSignupContact = {
+        token: res.data.verificationToken,
+        channel: res.data.channel,
+        destinationKey: normalizeDestinationKey(verifiedChannel, phone, email),
+        maskedDestination: res.data.maskedDestination,
+        expiresAtMs: Date.parse(res.data.verificationExpiresAt) || Date.now() + 14 * 60_000,
+      };
+      setVerifiedContact(nextVerified);
+      setOtpSlots(EMPTY_OTP_SLOTS);
+      lastAutoSubmittedRef.current = null;
+
+      if (isFocusedAppearance) {
+        const shouldReturnToTerms =
+          returnToTermsAfterOtpRef.current &&
+          Boolean(firstName.trim() && lastName.trim() && password.length >= 8);
+        returnToTermsAfterOtpRef.current = false;
+        goToWizardStep(shouldReturnToTerms ? 5 : 3);
+        return;
+      }
+
+      // Modal / split appearance: complete registration immediately right after OTP verification.
+      try {
+        const regRes = await api.auth.register({
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+          email: email.trim(),
+          password,
+          universityId: DEFAULT_UNIVERSITY_ID,
+          otpVerificationToken: nextVerified.token,
+        });
+        if (!mountedRef.current || epoch !== otpFlowEpochRef.current) {
+          return;
+        }
+        if (regRes.data) {
+          saveStoredSession(regRes.data);
+          onSuccess(signupIntent);
+        } else {
+          setAwaitingModalOtp(false);
+          setError('Account creation did not return a session. Please try logging in.');
+        }
+      } catch (regErr) {
+        if (!mountedRef.current || epoch !== otpFlowEpochRef.current) {
+          return;
+        }
+        setAwaitingModalOtp(false);
+        handleRegisterError(regErr);
+      }
+    } catch (err) {
+      if (!mountedRef.current || epoch !== otpFlowEpochRef.current) {
+        return;
+      }
+      setOtpSlots(EMPTY_OTP_SLOTS);
+      setOtpFocusSignal((n) => n + 1);
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Invalid verification code. Please check the digits and try again.',
+      );
+    } finally {
+      otpSubmittingRef.current = false;
+      syncIdleBusyIfMounted();
+    }
+  }
+
+  function handleOtpAutoComplete(fullCode: string) {
+    if (!otpChallenge || busy || otpSubmittingRef.current || otpRequestingRef.current) return;
+    const key = `${otpChallenge.challengeId}:${fullCode}`;
+    if (lastAutoSubmittedRef.current === key) return;
+    lastAutoSubmittedRef.current = key;
+    void verifySignupOtp(fullCode);
+  }
 
   function finishSignupRedirect() {
     if (!completedSession) return;
@@ -76,15 +429,33 @@ export function AuthForm({
 
   function goToWizardStep(nextStep: WizardStep) {
     setError(null);
+    setTokenExpiredRecovery(false);
+    setRecoveryChannel(null);
     setWizardStep(nextStep);
   }
 
-  function handleContactSubmit(e: FormEvent) {
+  async function handleContactSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!phone.trim() || !email.trim()) {
+    if (!phone.trim() || !email.trim() || busy || otpRequestingRef.current) {
       return;
     }
-    goToWizardStep(2);
+    if (hasValidVerificationForCurrentContact(otpChannel)) {
+      goToWizardStep(3);
+      return;
+    }
+    const sent = await requestSignupOtp(otpChannel);
+    if (sent) {
+      goToWizardStep(2);
+    }
+  }
+
+  async function handleOtpFormSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!isOtpSlotsComplete(otpSlots)) {
+      setError('Enter all 4 digits from your verification message.');
+      return;
+    }
+    await verifySignupOtp(joinOtpSlots(otpSlots));
   }
 
   function handleNameSubmit(e: FormEvent) {
@@ -92,7 +463,7 @@ export function AuthForm({
     if (!firstName.trim() || !lastName.trim()) {
       return;
     }
-    goToWizardStep(3);
+    goToWizardStep(4);
   }
 
   function handlePasswordSubmit(e: FormEvent) {
@@ -100,13 +471,14 @@ export function AuthForm({
     if (password.length < 8) {
       return;
     }
-    goToWizardStep(4);
+    goToWizardStep(5);
   }
 
   function switchMode(next: AuthMode) {
     setError(null);
     setShowPassword(false);
     setLoginStep(1);
+    clearOtpVerificationState();
     onModeChange(next);
   }
 
@@ -122,16 +494,46 @@ export function AuthForm({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (formSubmittingRef.current || otpRequestingRef.current || otpSubmittingRef.current) {
+      return;
+    }
     setError(null);
+    setTokenExpiredRecovery(false);
+    setRecoveryChannel(null);
     if (isFocusedAppearance && mode === 'register' && !agreedToTerms) {
       setError(TERMS_ERROR_MESSAGE);
       return;
     }
+
+    // Modal / split register flow requests a 4-digit OTP before submitting registration.
+    if (!isFocusedAppearance && mode === 'register' && !hasValidVerificationForCurrentContact(otpChannel)) {
+      const sent = await requestSignupOtp(otpChannel);
+      if (sent) {
+        setAwaitingModalOtp(true);
+      }
+      return;
+    }
+
+    // Focused Step 5: never silently downgrade to unverified registration if the token expired while reading Terms.
+    if (isFocusedAppearance && mode === 'register' && !hasValidVerificationForCurrentContact(otpChannel)) {
+      setVerifiedContact(null);
+      setTokenExpiredRecovery(true);
+      setRecoveryChannel(otpChannel);
+      setError('Your verification expired. Request a fresh 4-digit code to finish creating your account.');
+      return;
+    }
+
+    const epoch = otpFlowEpochRef.current;
+    formSubmittingRef.current = true;
     setBusy(true);
     const resolvedFullName =
       isFocusedAppearance && mode === 'register'
         ? `${firstName.trim()} ${lastName.trim()}`.trim()
         : fullName.trim();
+    const activeToken =
+      mode === 'register' && hasValidVerificationForCurrentContact(otpChannel)
+        ? verifiedContact?.token
+        : undefined;
     try {
       const res =
         mode === 'login'
@@ -143,6 +545,7 @@ export function AuthForm({
                 email: email.trim(),
                 password,
                 universityId: DEFAULT_UNIVERSITY_ID,
+                ...(activeToken ? { otpVerificationToken: activeToken } : {}),
               })
             : await api.auth.guest({
                 fullName: resolvedFullName,
@@ -150,19 +553,30 @@ export function AuthForm({
                 universityId: DEFAULT_UNIVERSITY_ID,
               });
 
+      if (!mountedRef.current || epoch !== otpFlowEpochRef.current) {
+        return;
+      }
       if (res.data) {
         if (isFocusedAppearance && mode === 'register') {
           setCompletedSession(res.data);
-          goToWizardStep(5);
+          goToWizardStep(6);
           return;
         }
         saveStoredSession(res.data);
         onSuccess(mode === 'register' ? signupIntent : 'customer');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to sign in. Check your details and try again.');
+      if (!mountedRef.current || epoch !== otpFlowEpochRef.current) {
+        return;
+      }
+      if (mode === 'register') {
+        handleRegisterError(err);
+      } else {
+        setError(err instanceof Error ? err.message : 'Unable to sign in. Check your details and try again.');
+      }
     } finally {
-      setBusy(false);
+      formSubmittingRef.current = false;
+      syncIdleBusyIfMounted();
     }
   }
 
@@ -187,9 +601,16 @@ export function AuthForm({
           : passwordStrengthLevel === 3
             ? 'strong'
             : 'empty';
-    const progressFraction = Math.min(wizardStep, 4) / 4;
+    const progressFraction = Math.min(wizardStep, 5) / 5;
     const canAdvanceName = Boolean(firstName.trim() && lastName.trim());
     const canAdvancePassword = password.length >= 8;
+    const alternateChannel: SignupOtpChannel = otpChannel === 'SMS' ? 'EMAIL' : 'SMS';
+    const verifiedPhone =
+      completedSession?.user.phoneVerified ??
+      Boolean(verifiedContact && verifiedContact.channel !== 'EMAIL');
+    const verifiedEmail =
+      completedSession?.user.emailVerified ??
+      Boolean(verifiedContact && verifiedContact.channel === 'EMAIL');
 
     const backArrowIcon = (
       <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -229,8 +650,8 @@ export function AuthForm({
           role="progressbar"
           aria-label="Sign-up progress"
           aria-valuemin={1}
-          aria-valuemax={4}
-          aria-valuenow={Math.min(wizardStep, 4)}
+          aria-valuemax={5}
+          aria-valuenow={Math.min(wizardStep, 5)}
         >
           <div
             className="wizard-progress__fill"
@@ -247,7 +668,7 @@ export function AuthForm({
             <form onSubmit={handleContactSubmit} className="wizard-form">
               <div className="wizard-field">
                 <label htmlFor="auth-phone" className="wizard-label">
-                  WhatsApp phone
+                  Phone number
                 </label>
                 <input
                   id="auth-phone"
@@ -256,7 +677,7 @@ export function AuthForm({
                   type="tel"
                   autoComplete="tel"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => handlePhoneChange(e.target.value)}
                   placeholder="+233241234567"
                   className="wizard-input"
                 />
@@ -273,14 +694,78 @@ export function AuthForm({
                   autoComplete="email"
                   autoCapitalize="none"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => handleEmailChange(e.target.value)}
                   placeholder="ama@example.com"
                   className="wizard-input"
                 />
               </div>
 
-              <button type="submit" className="wizard-btn-primary">
-                Continue
+              <div className="wizard-field">
+                <span className="wizard-label" id="auth-otp-channel-label">
+                  Send 4-digit code via
+                </span>
+                <div
+                  role="group"
+                  aria-labelledby="auth-otp-channel-label"
+                  className="wizard-channel-group"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={otpChannel === 'SMS'}
+                    disabled={busy}
+                    onClick={() => {
+                      setOtpChannel('SMS');
+                      setError(null);
+                    }}
+                    className={`wizard-channel-btn${otpChannel === 'SMS' ? ' wizard-channel-btn--active' : ''}`}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path
+                        d="M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm5 13h.01"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    <span>SMS</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={otpChannel === 'EMAIL'}
+                    disabled={busy}
+                    onClick={() => {
+                      setOtpChannel('EMAIL');
+                      setError(null);
+                    }}
+                    className={`wizard-channel-btn${otpChannel === 'EMAIL' ? ' wizard-channel-btn--active' : ''}`}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path
+                        d="M4 6h16a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 18H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 6Zm0 1.5 8 5.25 8-5.25"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    <span>Email</span>
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <div role="alert" className="wizard-error">
+                  {error}
+                </div>
+              )}
+
+              <button type="submit" disabled={busy} className="wizard-btn-primary">
+                {busy
+                  ? 'Sending code...'
+                  : hasValidVerificationForCurrentContact(otpChannel)
+                    ? 'Continue'
+                    : 'Send verification code'}
               </button>
             </form>
 
@@ -351,6 +836,105 @@ export function AuthForm({
         {wizardStep === 2 && (
           <div key={2} className="wizard-step">
             <h1 id={headingId} className="wizard-title font-display">
+              Enter the 4-digit code
+            </h1>
+            <p className="wizard-otp-meta">
+              <span>
+                Sent to{' '}
+                <strong>
+                  {otpChallenge?.maskedDestination ??
+                    (otpChannel === 'EMAIL' ? email.trim() : phone.trim())}
+                </strong>
+              </span>
+              <button
+                type="button"
+                className="wizard-otp-link wizard-otp-link--inline"
+                disabled={busy}
+                onClick={() => goToWizardStep(1)}
+              >
+                Change
+              </button>
+            </p>
+
+            <form onSubmit={handleOtpFormSubmit} className="wizard-form wizard-form--airy">
+              <OtpCodeInputs
+                slots={otpSlots}
+                onChange={(next) => {
+                  setOtpSlots(next);
+                  if (error) setError(null);
+                  if (!isOtpSlotsComplete(next)) {
+                    lastAutoSubmittedRef.current = null;
+                  }
+                }}
+                onComplete={handleOtpAutoComplete}
+                disabled={busy}
+                hasError={Boolean(error)}
+                errorId="signup-otp-error"
+                focusSignal={otpFocusSignal}
+                idPrefix="signup-otp"
+              />
+
+              <div className="wizard-otp-actions">
+                {resendSecondsLeft > 0 ? (
+                  <span className="wizard-otp-timer">
+                    Resend code in {resendSecondsLeft}s
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="wizard-otp-link"
+                    onClick={() => void requestSignupOtp(otpChannel)}
+                  >
+                    Resend code
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="wizard-otp-link"
+                  onClick={() => void requestSignupOtp(alternateChannel)}
+                >
+                  {alternateChannel === 'EMAIL' ? 'Send to email instead' : 'Send via SMS instead'}
+                </button>
+              </div>
+              <span role="status" aria-live="polite" className="sr-only">
+                {resendReadyNotice}
+              </span>
+
+              {error && (
+                <div id="signup-otp-error" role="alert" className="wizard-error">
+                  {error}
+                </div>
+              )}
+
+              <div className="wizard-nav">
+                <button
+                  type="button"
+                  aria-label="Go back"
+                  disabled={busy}
+                  className="wizard-nav__back"
+                  onClick={() => goToWizardStep(1)}
+                >
+                  {backArrowIcon}
+                </button>
+                <button
+                  type="submit"
+                  disabled={!isOtpSlotsComplete(otpSlots) || busy}
+                  className="wizard-nav__next"
+                >
+                  <span>{busy ? 'Verifying...' : 'Verify code'}</span>
+                  {!busy && nextArrowIcon}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {wizardStep === 3 && (
+          <div key={3} className="wizard-step">
+            <h1 id={headingId} className="wizard-title font-display">
               What&apos;s your name?
             </h1>
             <p className="wizard-subtitle">Let us know how to properly address you</p>
@@ -388,7 +972,7 @@ export function AuthForm({
               </div>
 
               <p className="wizard-notice">
-                By continuing, you agree to receive delivery updates via WhatsApp or SMS from DIGIYAC.
+                By continuing, you agree to receive delivery updates via SMS or email from DIGIYAC.
               </p>
 
               <div className="wizard-nav">
@@ -413,8 +997,8 @@ export function AuthForm({
           </div>
         )}
 
-        {wizardStep === 3 && (
-          <div key={3} className="wizard-step">
+        {wizardStep === 4 && (
+          <div key={4} className="wizard-step">
             <h1 id={headingId} className="wizard-title font-display">
               Create your password
             </h1>
@@ -505,7 +1089,7 @@ export function AuthForm({
                   type="button"
                   aria-label="Go back"
                   className="wizard-nav__back"
-                  onClick={() => goToWizardStep(2)}
+                  onClick={() => goToWizardStep(3)}
                 >
                   {backArrowIcon}
                 </button>
@@ -522,8 +1106,8 @@ export function AuthForm({
           </div>
         )}
 
-        {wizardStep === 4 && (
-          <div key={4} className="wizard-step">
+        {wizardStep === 5 && (
+          <div key={5} className="wizard-step">
             <h1 id={headingId} className="wizard-title font-display">
               Accept DIGIYAC&apos;s Terms &amp; Review Privacy Notice
             </h1>
@@ -577,7 +1161,26 @@ export function AuthForm({
 
               {error && (
                 <div id="auth-focused-error" role="alert" className="wizard-error">
-                  {error}
+                  <div>{error}</div>
+                  {tokenExpiredRecovery && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="wizard-error__action"
+                      onClick={async () => {
+                        const target = recoveryChannel ?? otpChannel;
+                        const sent = await requestSignupOtp(target);
+                        if (sent) {
+                          returnToTermsAfterOtpRef.current = true;
+                          goToWizardStep(2);
+                        }
+                      }}
+                    >
+                      {recoveryChannel === 'SMS'
+                        ? 'Verify this phone via SMS'
+                        : 'Request a fresh 4-digit code'}
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -587,7 +1190,7 @@ export function AuthForm({
                   aria-label="Go back"
                   disabled={busy}
                   className="wizard-nav__back"
-                  onClick={() => goToWizardStep(3)}
+                  onClick={() => goToWizardStep(4)}
                 >
                   {backArrowIcon}
                 </button>
@@ -606,8 +1209,8 @@ export function AuthForm({
           </div>
         )}
 
-        {wizardStep === 5 && (
-          <div key={5} className="wizard-step wizard-done">
+        {wizardStep === 6 && (
+          <div key={6} className="wizard-step wizard-done">
             <div className="wizard-done__badge" aria-hidden="true">
               <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
                 <path
@@ -626,17 +1229,23 @@ export function AuthForm({
             <p className="wizard-subtitle">
               {signupIntent === 'courier'
                 ? 'Your DIGIYAC account is ready. Complete your quick courier KYC next to start earning on deliveries.'
-                : 'Your DIGIYAC account is ready. Start sending parcels across Takoradi and inter-city routes across Ghana.'}
+                : 'Your DIGIYAC account is ready. Start sending parcels anywhere across Ghana.'}
             </p>
 
             <dl className="wizard-done__summary">
               <div>
                 <dt>Email</dt>
-                <dd>{email.trim()}</dd>
+                <dd>
+                  {completedSession?.user.email ?? email.trim()}
+                  {verifiedEmail && <span className="wizard-verified-badge">Verified</span>}
+                </dd>
               </div>
               <div>
-                <dt>WhatsApp</dt>
-                <dd>{phone.trim()}</dd>
+                <dt>Phone</dt>
+                <dd>
+                  {completedSession?.user.phone ?? phone.trim()}
+                  {verifiedPhone && <span className="wizard-verified-badge">Verified</span>}
+                </dd>
               </div>
               <div>
                 <dt>City</dt>
@@ -942,6 +1551,112 @@ export function AuthForm({
     );
   }
 
+  if (mode === 'register' && awaitingModalOtp && !isFocusedAppearance) {
+    const alternateChannel: SignupOtpChannel = otpChannel === 'SMS' ? 'EMAIL' : 'SMS';
+    return (
+      <div className={isSplitAppearance ? 'auth-form auth-form--split' : undefined}>
+        <div>
+          <h1
+            id={headingId}
+            className={`font-display text-2xl font-extrabold tracking-[-0.025em] text-[#0b2230] sm:text-3xl ${
+              isSplitAppearance ? 'auth-form__heading' : ''
+            }`}
+          >
+            Enter the 4-digit code
+          </h1>
+          <p className={`mt-2 text-sm leading-relaxed text-slate-600 ${isSplitAppearance ? 'auth-form__description' : ''}`}>
+            Sent to{' '}
+            <strong className="font-bold text-[#0b2230]">
+              {otpChallenge?.maskedDestination ??
+                (otpChannel === 'EMAIL' ? email.trim() : phone.trim())}
+            </strong>
+          </p>
+        </div>
+
+        <form onSubmit={handleOtpFormSubmit} className="mt-6 space-y-4">
+          <OtpCodeInputs
+            slots={otpSlots}
+            onChange={(next) => {
+              setOtpSlots(next);
+              if (error) setError(null);
+              if (!isOtpSlotsComplete(next)) {
+                lastAutoSubmittedRef.current = null;
+              }
+            }}
+            onComplete={handleOtpAutoComplete}
+            disabled={busy}
+            hasError={Boolean(error)}
+            errorId="modal-signup-otp-error"
+            focusSignal={otpFocusSignal}
+            idPrefix="modal-signup-otp"
+          />
+
+          <div className="wizard-otp-actions">
+            {resendSecondsLeft > 0 ? (
+              <span className="wizard-otp-timer">
+                Resend code in {resendSecondsLeft}s
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                className="wizard-otp-link"
+                onClick={() => void requestSignupOtp(otpChannel)}
+              >
+                Resend code
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              className="wizard-otp-link"
+              onClick={() => void requestSignupOtp(alternateChannel)}
+            >
+              {alternateChannel === 'EMAIL' ? 'Send to email instead' : 'Send via SMS instead'}
+            </button>
+          </div>
+          <span role="status" aria-live="polite" className="sr-only">
+            {resendReadyNotice}
+          </span>
+
+          {error && (
+            <div
+              id="modal-signup-otp-error"
+              role="alert"
+              className="rounded-xl bg-[var(--danger-tint)] px-3.5 py-2.5 text-xs font-medium text-[var(--danger)]"
+            >
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={!isOtpSlotsComplete(otpSlots) || busy}
+            className={`pressable mt-1 min-h-12 w-full rounded-full bg-[#7356ed] px-6 text-sm font-bold text-white hover:bg-[#5d43df] disabled:opacity-60 ${
+              isSplitAppearance ? 'auth-form__submit' : ''
+            }`}
+          >
+            {busy ? 'Verifying...' : 'Verify & create account'}
+          </button>
+
+          <div className="text-center">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setAwaitingModalOtp(false);
+                setError(null);
+              }}
+              className="wizard-otp-link"
+            >
+              Edit phone or email
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className={isSplitAppearance ? 'auth-form auth-form--split' : undefined}>
       <div>
@@ -965,7 +1680,7 @@ export function AuthForm({
             : mode === 'register'
               ? signupIntent === 'courier'
                 ? 'Create your account first, then complete quick courier KYC to keep 80% per delivery.'
-                : 'Send documents, parcels, or essentials across Takoradi, Ghana.'
+                : 'Send documents, parcels, or essentials anywhere across Ghana.'
               : 'Send a package right away using just your WhatsApp number.'}
         </p>
       </div>
@@ -1096,7 +1811,7 @@ export function AuthForm({
                 isSplitAppearance ? 'auth-form__label' : ''
               }`}
             >
-              WhatsApp phone
+              {mode === 'register' ? 'Phone number' : 'WhatsApp phone'}
             </label>
             <input
               id="auth-phone"
@@ -1104,7 +1819,7 @@ export function AuthForm({
               type="tel"
               autoComplete="tel"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => handlePhoneChange(e.target.value)}
               placeholder="+233241234567"
               className={inputClass}
             />
@@ -1112,27 +1827,70 @@ export function AuthForm({
         )}
 
         {mode === 'register' && (
-          <div>
-            <label
-              htmlFor="auth-email"
-              className={`mb-1.5 block text-xs font-semibold text-[#0b2230] ${
-                isSplitAppearance ? 'auth-form__label' : ''
-              }`}
-            >
-              Email address
-            </label>
-            <input
-              id="auth-email"
-              required
-              type="email"
-              autoComplete="email"
-              autoCapitalize="none"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="ama@example.com"
-              className={inputClass}
-            />
-          </div>
+          <>
+            <div>
+              <label
+                htmlFor="auth-email"
+                className={`mb-1.5 block text-xs font-semibold text-[#0b2230] ${
+                  isSplitAppearance ? 'auth-form__label' : ''
+                }`}
+              >
+                Email address
+              </label>
+              <input
+                id="auth-email"
+                required
+                type="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                value={email}
+                onChange={(e) => handleEmailChange(e.target.value)}
+                placeholder="ama@example.com"
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <span
+                id="modal-otp-channel-label"
+                className={`mb-1.5 block text-xs font-semibold text-[#0b2230] ${
+                  isSplitAppearance ? 'auth-form__label' : ''
+                }`}
+              >
+                Send 4-digit code via
+              </span>
+              <div
+                role="group"
+                aria-labelledby="modal-otp-channel-label"
+                className="wizard-channel-group"
+              >
+                <button
+                  type="button"
+                  aria-pressed={otpChannel === 'SMS'}
+                  disabled={busy}
+                  onClick={() => {
+                    setOtpChannel('SMS');
+                    setError(null);
+                  }}
+                  className={`wizard-channel-btn${otpChannel === 'SMS' ? ' wizard-channel-btn--active' : ''}`}
+                >
+                  SMS
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={otpChannel === 'EMAIL'}
+                  disabled={busy}
+                  onClick={() => {
+                    setOtpChannel('EMAIL');
+                    setError(null);
+                  }}
+                  className={`wizard-channel-btn${otpChannel === 'EMAIL' ? ' wizard-channel-btn--active' : ''}`}
+                >
+                  Email
+                </button>
+              </div>
+            </div>
+          </>
         )}
 
         {mode !== 'guest' && (
@@ -1211,7 +1969,25 @@ export function AuthForm({
             role="alert"
             className="rounded-xl bg-[var(--danger-tint)] px-3.5 py-2.5 text-xs font-medium text-[var(--danger)]"
           >
-            {error}
+            <div>{error}</div>
+            {mode === 'register' && tokenExpiredRecovery && (
+              <button
+                type="button"
+                disabled={busy}
+                className="wizard-error__action"
+                onClick={async () => {
+                  const target = recoveryChannel ?? otpChannel;
+                  const sent = await requestSignupOtp(target);
+                  if (sent) {
+                    setAwaitingModalOtp(true);
+                  }
+                }}
+              >
+                {recoveryChannel === 'SMS'
+                  ? 'Verify this phone via SMS'
+                  : 'Request a fresh 4-digit code'}
+              </button>
+            )}
           </div>
         )}
 
@@ -1223,13 +1999,19 @@ export function AuthForm({
           }`}
         >
           {busy
-            ? 'Signing in...'
+            ? mode === 'register'
+              ? hasValidVerificationForCurrentContact(otpChannel)
+                ? 'Creating account...'
+                : 'Sending code...'
+              : 'Signing in...'
             : mode === 'login'
               ? 'Log in'
               : mode === 'register'
-                ? signupIntent === 'courier'
-                  ? 'Continue to courier KYC'
-                  : 'Create account'
+                ? hasValidVerificationForCurrentContact(otpChannel)
+                  ? signupIntent === 'courier'
+                    ? 'Continue to courier KYC'
+                    : 'Create account'
+                  : 'Send verification code'
                 : 'Continue as guest'}
         </button>
       </form>
