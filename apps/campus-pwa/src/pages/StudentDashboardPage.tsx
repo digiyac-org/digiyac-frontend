@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   api,
   CAMPUS_LANDMARKS,
   distanceMeters,
   estimateDeliveryFeeMinor,
+  formatDistanceLabel,
   formatMinorCurrency,
   type DeliveryOrderResponse,
+  type LiveCourierLocationView,
   type OrderStatus,
   type PaymentMode,
   type WalletSummaryResponse,
@@ -16,6 +18,7 @@ import { InterCityCorridorSection } from '../components/InterCityCorridorSection
 import { LocationSearchInput, type SelectedLocation } from '../components/LocationSearchInput';
 import { OrderStatusBadge } from '../components/StatusBadge';
 import { useSession } from '../hooks/useSession';
+import { subscribeUserTrackingQueue } from '../lib/stompTracking';
 
 const ACTIVE_STATUSES = new Set<OrderStatus>([
   'AWAITING_PAYMENT',
@@ -23,6 +26,13 @@ const ACTIVE_STATUSES = new Set<OrderStatus>([
   'ASSIGNED',
   'ARRIVED_PICKUP',
   'IN_TRANSIT',
+]);
+
+const TERMINAL_STATUSES = new Set<OrderStatus>([
+  'DELIVERED',
+  'CANCELLED',
+  'REFUNDED',
+  'DISPUTED',
 ]);
 
 const PROGRESS_STAGES: { label: string; statuses: OrderStatus[] }[] = [
@@ -143,6 +153,9 @@ export function StudentDashboardPage() {
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [primaryLiveEta, setPrimaryLiveEta] = useState<LiveCourierLocationView | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const etaPollSeqRef = useRef(0);
 
   const savedHostel = CAMPUS_LANDMARKS.find((l) => l.id === savedPlaces.hostelId) ?? CAMPUS_LANDMARKS[2];
   const savedFaculty = CAMPUS_LANDMARKS.find((l) => l.id === savedPlaces.facultyId) ?? CAMPUS_LANDMARKS[1];
@@ -201,9 +214,15 @@ export function StudentDashboardPage() {
   useEffect(() => {
     if (!session || !hasLiveActiveOrder) return;
     const interval = window.setInterval(() => {
-      void loadDashboard(true);
+      if (document.visibilityState === 'visible') {
+        void loadDashboard(true);
+      }
     }, 4_000);
-    const onFocus = () => void loadDashboard(true);
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void loadDashboard(true);
+      }
+    };
     window.addEventListener('focus', onFocus);
     return () => {
       window.clearInterval(interval);
@@ -299,6 +318,113 @@ export function StudentDashboardPage() {
 
   const primaryActive = activeOrders[0] ?? null;
 
+  const isPrimaryLiveTrackable = Boolean(
+    primaryActive &&
+      (primaryActive.status === 'ASSIGNED' ||
+        primaryActive.status === 'ARRIVED_PICKUP' ||
+        primaryActive.status === 'IN_TRANSIT'),
+  );
+
+  // Sync live ETA for the primary active delivery via REST + real-time STOMP user tracking queue
+  useEffect(() => {
+    if (!session || !primaryActive || !isPrimaryLiveTrackable) {
+      setPrimaryLiveEta(null);
+      return;
+    }
+    let cancelled = false;
+    const activeCode = primaryActive.trackingCode;
+    const activeId = primaryActive.id;
+
+    async function loadLiveEta() {
+      const seq = ++etaPollSeqRef.current;
+      try {
+        const res = await api.deliveries.track(activeCode);
+        if (cancelled || seq !== etaPollSeqRef.current) return;
+        const incoming = res.data?.liveCourier ?? null;
+        if (!incoming) {
+          setPrimaryLiveEta(null);
+          return;
+        }
+        setPrimaryLiveEta((prev) => {
+          if (prev && Date.parse(incoming.updatedAt) < Date.parse(prev.updatedAt)) {
+            return prev;
+          }
+          return incoming;
+        });
+      } catch {
+        // Keep last known ETA on transient polling blip
+      }
+    }
+
+    void loadLiveEta();
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadLiveEta();
+      }
+    }, 6_000);
+
+    const freshnessTick = window.setInterval(() => setNowMs(Date.now()), 15_000);
+
+    const unsubscribe = subscribeUserTrackingQueue((event) => {
+      if (event.orderId !== activeId) return;
+      etaPollSeqRef.current += 1;
+      if (TERMINAL_STATUSES.has(event.status)) {
+        setPrimaryLiveEta(null);
+        void loadDashboard(true);
+        return;
+      }
+      if (
+        event.lat !== null &&
+        event.lng !== null &&
+        Number.isFinite(event.lat) &&
+        Number.isFinite(event.lng)
+      ) {
+        setPrimaryLiveEta((prev) => {
+          if (prev && Date.parse(event.updatedAt) < Date.parse(prev.updatedAt)) {
+            return prev;
+          }
+          const etaMinutes =
+            event.etaMinutes !== null && Number.isFinite(event.etaMinutes)
+              ? event.etaMinutes
+              : event.leg === 'AT_DROPOFF'
+                ? 0
+                : (prev?.etaMinutes ?? 1);
+          return {
+            lat: event.lat as number,
+            lng: event.lng as number,
+            headingDegrees: event.headingDegrees,
+            speedMps: event.speedMps,
+            distanceRemainingMeters:
+              event.distanceRemainingMeters ?? prev?.distanceRemainingMeters ?? 0,
+            etaMinutes,
+            estimatedArrivalAt: event.estimatedArrivalAt ?? prev?.estimatedArrivalAt ?? event.updatedAt,
+            leg: event.leg ?? prev?.leg ?? 'TO_DROPOFF',
+            updatedAt: event.updatedAt,
+          };
+        });
+      } else {
+        setPrimaryLiveEta(null);
+        void loadDashboard(true);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(poll);
+      window.clearInterval(freshnessTick);
+      unsubscribe();
+    };
+  }, [session?.user.id, primaryActive?.id, primaryActive?.trackingCode, isPrimaryLiveTrackable]);
+
+  const primaryEtaFresh =
+    primaryLiveEta !== null &&
+    Number.isFinite(Date.parse(primaryLiveEta.updatedAt)) &&
+    nowMs - Date.parse(primaryLiveEta.updatedAt) <= 90_000;
+  const primaryEtaStale =
+    primaryEtaFresh &&
+    primaryLiveEta !== null &&
+    nowMs - Date.parse(primaryLiveEta.updatedAt) > 45_000;
+
   return (
     <div className="dash-enter space-y-10">
       {/* Calm Consumer Header */}
@@ -308,7 +434,7 @@ export function StudentDashboardPage() {
             {greeting}, {firstName}
           </h1>
           <p className="mt-1 text-sm text-slate-600 tabular-nums">
-            Takoradi, Ghana · {orders.length} {orders.length === 1 ? 'delivery' : 'deliveries'}
+            Ghana · {orders.length} {orders.length === 1 ? 'delivery' : 'deliveries'}
           </p>
         </div>
 
@@ -371,10 +497,21 @@ export function StudentDashboardPage() {
                   {primaryActive.trackingCode}
                 </span>
                 <OrderStatusBadge status={primaryActive.status} />
+                {primaryEtaFresh && primaryLiveEta && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${primaryEtaStale ? 'bg-amber-300' : 'bg-emerald-400'}`}
+                      aria-hidden="true"
+                    />
+                    {primaryLiveEta.leg === 'AT_DROPOFF' || primaryLiveEta.etaMinutes <= 0
+                      ? 'Arriving now'
+                      : `${primaryLiveEta.etaMinutes} min · ${formatDistanceLabel(primaryLiveEta.distanceRemainingMeters)}`}
+                  </span>
+                )}
                 {activeOrders.length > 1 && (
                   <Link
                     to="/orders"
-                    className="text-xs font-semibold text-[#7356ed] underline underline-offset-4"
+                    className="text-xs font-semibold text-violet-200 underline underline-offset-4"
                   >
                     +{activeOrders.length - 1} more active
                   </Link>
@@ -392,7 +529,8 @@ export function StudentDashboardPage() {
             <div className="flex flex-wrap items-center gap-2">
               <Link
                 to={`/d/${primaryActive.trackingCode}`}
-                className="pressable inline-flex min-h-10 items-center rounded-full bg-[#7356ed] px-5 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
+                state={{ orderId: primaryActive.id }}
+                className="pressable inline-flex min-h-10 items-center rounded-full bg-[#7356ed] px-5 text-xs font-bold text-white hover:bg-[#5d43df]"
               >
                 Track live
               </Link>
@@ -404,10 +542,10 @@ export function StudentDashboardPage() {
               </Link>
               <a
                 href={`https://wa.me/?text=${encodeURIComponent(
-                  `Track my DIGIYAC parcel (${primaryActive.trackingCode}): ${window.location.origin}/d/${primaryActive.trackingCode}`,
+                  `Track my DIGIYAC parcel (${primaryActive.trackingCode}): ${window.location.origin}/d/${encodeURIComponent(primaryActive.trackingCode)}`,
                 )}`}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="pressable inline-flex min-h-10 items-center rounded-full border border-white/25 px-4 text-xs font-semibold text-white hover:bg-white/10"
               >
                 Share on WhatsApp
@@ -619,7 +757,7 @@ export function StudentDashboardPage() {
                 dropoffCoords: dropoff.coords,
                 paymentMode,
               }}
-              className="pressable inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#7356ed] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#5d43df]"
+              className="pressable inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#7356ed] px-6 text-sm font-bold text-white hover:bg-[#5d43df]"
             >
               <span>{dispatchMode === 'send' ? 'Continue to dispatch' : 'Request courier pickup'}</span>
               <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -668,6 +806,7 @@ export function StudentDashboardPage() {
             landmarks={CAMPUS_LANDMARKS}
             heightClass="h-80 sm:h-[420px] lg:h-[560px]"
             layerToggleClassName="bottom-3 left-3 lg:left-auto lg:right-3 lg:bottom-9"
+            recenterClassName="bottom-9 right-3 lg:right-3 lg:bottom-[84px]"
           />
           <div className="pointer-events-none absolute top-4 left-4 z-10 rounded-full border border-slate-200/90 bg-white/95 px-4 py-1.5 text-xs font-bold text-[#0b2230] tabular-nums backdrop-blur-sm lg:right-14 lg:left-auto">
             {pickup.name} to {dropoff.name} · ~{walkMinutes} min
@@ -759,7 +898,7 @@ export function StudentDashboardPage() {
             {searchQuery.trim().toUpperCase().startsWith('DGY-') && (
               <button
                 type="submit"
-                className="pressable rounded-full bg-[#7356ed] px-3 py-1 text-xs font-bold text-[#0b2230]"
+                className="pressable rounded-full bg-[#7356ed] px-3 py-1 text-xs font-bold text-white"
               >
                 Track
               </button>
@@ -849,6 +988,7 @@ export function StudentDashboardPage() {
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <Link
                     to={`/d/${order.trackingCode}`}
+                    state={{ orderId: order.id }}
                     className="pressable inline-flex min-h-9 items-center rounded-full border border-slate-200 px-3.5 text-xs font-semibold text-[#0b2230] hover:bg-slate-50"
                   >
                     Track
@@ -862,7 +1002,7 @@ export function StudentDashboardPage() {
                       presetDescription: order.packageDescription,
                       receiverName: order.receiverName,
                     }}
-                    className="pressable inline-flex min-h-9 items-center rounded-full bg-[#eeeaff] px-3.5 text-xs font-bold text-[#0b2230] hover:bg-[#7356ed]"
+                    className="pressable inline-flex min-h-9 items-center rounded-full bg-[#eeeaff] px-3.5 text-xs font-bold text-[#4c35c8] hover:bg-[#7356ed] hover:text-white"
                   >
                     Send again
                   </Link>
@@ -880,7 +1020,7 @@ export function StudentDashboardPage() {
         <span>
           {isCourierRole
             ? 'Your courier workspace is active for local and metro trips.'
-            : 'Delivering around Takoradi? Keep 80% of every delivery fee.'}
+            : 'Delivering across Ghana? Keep 80% of every delivery fee.'}
         </span>
         <Link
           to="/runner"
