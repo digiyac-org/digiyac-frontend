@@ -1,22 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { api, type DeliveryOrderResponse, type OrderStatus } from '@digiyac/shared';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  api,
+  ApiError,
+  encodeUuidParam,
+  type DeliveryOrderResponse,
+  type OrderChatMessageResponse,
+  type OrderStatus,
+} from '@digiyac/shared';
 import { OrderStatusBadge } from '../components/StatusBadge';
 import { useSession } from '../hooks/useSession';
+import { subscribeOrderChat, type ChatConnectionStatus } from '../lib/stompChat';
+import { subscribeOrderTracking } from '../lib/stompTracking';
 
 interface OrderChatPageProps {
   onRequireAuth: () => void;
-}
-
-type SenderRole = 'CUSTOMER' | 'RUNNER';
-
-interface ChatMessage {
-  id: string;
-  senderId: string;
-  senderRole: SenderRole;
-  content: string;
-  createdAt: string;
-  read: boolean;
 }
 
 interface QuickChip {
@@ -24,61 +22,77 @@ interface QuickChip {
   label: string;
 }
 
-const COURIER_CHIPS: QuickChip[] = [
-  { code: 'ON_MY_WAY', label: "I'm on my way" },
-  { code: 'ARRIVED', label: "I've arrived" },
-  { code: 'PICKING_UP', label: 'Picking up your order' },
-  { code: 'ORDER_PICKED_UP', label: 'Order picked up' },
-  { code: 'DELIVERY_IN_PROGRESS', label: 'Delivery in progress' },
-  { code: 'ALMOST_THERE', label: 'Almost there' },
-  { code: 'ARRIVED_AT_LOCATION', label: "I've arrived at your location" },
-  { code: 'ORDER_DELIVERED', label: 'Order delivered' },
-];
-
-const CUSTOMER_CHIPS: QuickChip[] = [
-  { code: 'CUSTOMER_OKAY', label: 'Okay, thank you' },
-  { code: 'CUSTOMER_WAITING', label: "I'm waiting" },
-  { code: 'CUSTOMER_CALL_ME', label: 'Please call me' },
-  { code: 'CUSTOMER_AT_ENTRANCE', label: "I'm at the entrance" },
-  { code: 'CUSTOMER_WHERE_ARE_YOU', label: 'Where are you?' },
-  { code: 'CUSTOMER_THANK_YOU', label: 'Thank you' },
-];
-
+const MAX_MESSAGE_CHARS = 1000;
 const QUICK_EMOJIS = ['👋', '👍', '😊', '📦', '🏃', '📍', '⏰', '🙏', '📞', '✅'];
 
-function getContextualCustomerChips(status?: OrderStatus, arrivedDropoffAt?: string | null): QuickChip[] {
-  if (status === 'DELIVERED') {
-    return CUSTOMER_CHIPS.filter((c) => c.code === 'CUSTOMER_THANK_YOU' || c.code === 'CUSTOMER_OKAY');
+function getContextualCourierChips(status?: OrderStatus): QuickChip[] {
+  if (status === 'ASSIGNED') {
+    return [
+      { code: 'ON_MY_WAY', label: "I'm on my way to pickup" },
+      { code: 'ARRIVED_PICKUP', label: "I've arrived at pickup" },
+      { code: 'PICKING_UP', label: 'Picking up your parcel' },
+      { code: 'CALL_ME', label: 'Please call me when ready' },
+    ];
   }
+  if (status === 'ARRIVED_PICKUP') {
+    return [
+      { code: 'AT_PICKUP', label: "I'm at the pickup point" },
+      { code: 'NEED_PICKUP_CODE', label: 'Please share the pickup code' },
+      { code: 'ORDER_PICKED_UP', label: 'Order picked up, heading out' },
+    ];
+  }
+  return [
+    { code: 'DELIVERY_IN_PROGRESS', label: 'On my way to drop-off' },
+    { code: 'ALMOST_THERE', label: 'Almost there (about 2 min)' },
+    { code: 'ARRIVED_AT_LOCATION', label: "I've arrived at your location" },
+    { code: 'NEED_DELIVERY_OTP', label: 'Please share the 4-digit delivery OTP' },
+  ];
+}
+
+function getContextualCustomerChips(
+  status?: OrderStatus,
+  arrivedDropoffAt?: string | null,
+): QuickChip[] {
   if (status === 'IN_TRANSIT' && arrivedDropoffAt) {
-    return CUSTOMER_CHIPS.filter(
-      (c) =>
-        c.code === 'CUSTOMER_AT_ENTRANCE' ||
-        c.code === 'CUSTOMER_WAITING' ||
-        c.code === 'CUSTOMER_CALL_ME' ||
-        c.code === 'CUSTOMER_THANK_YOU',
-    );
+    return [
+      { code: 'CUSTOMER_AT_ENTRANCE', label: "I'm at the entrance" },
+      { code: 'CUSTOMER_COMING_OUT', label: 'Coming out now' },
+      { code: 'CUSTOMER_CALL_ME', label: 'Please call me' },
+      { code: 'CUSTOMER_THANK_YOU', label: 'Thank you' },
+    ];
   }
   if (status === 'IN_TRANSIT') {
-    return CUSTOMER_CHIPS.filter(
-      (c) =>
-        c.code === 'CUSTOMER_WHERE_ARE_YOU' ||
-        c.code === 'CUSTOMER_WAITING' ||
-        c.code === 'CUSTOMER_CALL_ME' ||
-        c.code === 'CUSTOMER_OKAY',
-    );
+    return [
+      { code: 'CUSTOMER_WHERE_ARE_YOU', label: 'Where are you now?' },
+      { code: 'CUSTOMER_WAITING', label: "I'm waiting at the drop-off" },
+      { code: 'CUSTOMER_CALL_ME', label: 'Please call me when close' },
+      { code: 'CUSTOMER_OKAY', label: 'Okay, thank you' },
+    ];
   }
-  return CUSTOMER_CHIPS.filter(
-    (c) =>
-      c.code === 'CUSTOMER_WHERE_ARE_YOU' ||
-      c.code === 'CUSTOMER_CALL_ME' ||
-      c.code === 'CUSTOMER_OKAY',
-  );
+  if (status === 'ASSIGNED' || status === 'ARRIVED_PICKUP') {
+    return [
+      { code: 'CUSTOMER_AT_PICKUP', label: "I'm at the pickup spot" },
+      { code: 'CUSTOMER_COMING_OUT', label: 'Coming out now' },
+      { code: 'CUSTOMER_CALL_ME', label: 'Please call me' },
+      { code: 'CUSTOMER_OKAY', label: 'Okay, thank you' },
+    ];
+  }
+  return [
+    { code: 'CUSTOMER_READY', label: 'Parcel is ready for pickup' },
+    { code: 'CUSTOMER_CALL_ME', label: 'Please call me when assigned' },
+    { code: 'CUSTOMER_OKAY', label: 'Okay, thank you' },
+  ];
+}
+
+function isStatusWritable(status: OrderStatus): boolean {
+  return status !== 'DELIVERED' && status !== 'CANCELLED' && status !== 'REFUNDED';
 }
 
 function formatMessageTime(iso: string): string {
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return '';
   try {
-    return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return new Date(parsed).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   } catch {
     return '';
   }
@@ -91,185 +105,382 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-function storageKey(orderId: string): string {
-  return `digiyac.orderChat.v1.${orderId}`;
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
 }
 
-function loadStoredMessages(orderId: string): ChatMessage[] {
-  try {
-    const raw = window.localStorage.getItem(storageKey(orderId));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as ChatMessage[]) : [];
-  } catch {
-    return [];
+function mergeMessages(
+  existing: OrderChatMessageResponse[],
+  incoming: OrderChatMessageResponse[],
+): OrderChatMessageResponse[] {
+  if (incoming.length === 0) return existing;
+  const byId = new Map<string, OrderChatMessageResponse>();
+  for (const item of existing) {
+    byId.set(item.id, item);
   }
+  for (const item of incoming) {
+    byId.set(item.id, item);
+  }
+  return Array.from(byId.values()).sort((a, b) => {
+    const timeDiff = Date.parse(a.createdAt) - Date.parse(b.createdAt);
+    if (Number.isFinite(timeDiff) && timeDiff !== 0) {
+      return timeDiff;
+    }
+    return a.id.localeCompare(b.id);
+  });
 }
 
-function saveStoredMessages(orderId: string, messages: ChatMessage[]): void {
-  try {
-    window.localStorage.setItem(storageKey(orderId), JSON.stringify(messages));
-  } catch {
-    // ignore storage quota errors
-  }
+function roleBadgeLabel(role: OrderChatMessageResponse['senderRole']): string | null {
+  if (role === 'ADMIN') return 'DIGIYAC Support';
+  if (role === 'COURIER') return 'Courier';
+  return null;
 }
 
 export function OrderChatPage({ onRequireAuth }: OrderChatPageProps) {
   const { orderId = '' } = useParams();
   const navigate = useNavigate();
   const session = useSession();
+  const sessionUserId = session?.user.id ?? null;
 
   const [order, setOrder] = useState<DeliveryOrderResponse | null>(null);
-  const [loadingOrder, setLoadingOrder] = useState(true);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [trackingCode, setTrackingCode] = useState<string | null>(null);
+  const [orderStatus, setOrderStatus] = useState<OrderStatus | null>(null);
+  const [canSend, setCanSend] = useState(false);
+  const [arrivedAtDropoff, setArrivedAtDropoff] = useState(false);
+  const [messages, setMessages] = useState<OrderChatMessageResponse[]>([]);
+  const [loadingThread, setLoadingThread] = useState(true);
+  const [loadError, setLoadError] = useState<{ kind: 'forbidden' | 'network'; message: string } | null>(null);
+  const [connectionStatus, setConnectionStatus] = useState<ChatConnectionStatus>('disconnected');
   const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
   const [sendingChip, setSendingChip] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
 
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  const sendEpochRef = useRef(0);
+  const sendingRef = useRef(false);
+  const activeOrderIdRef = useRef(orderId);
+  const activeUserIdRef = useRef(sessionUserId);
+  const shouldRestoreFocusRef = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const chipTimerRef = useRef<number | null>(null);
+  const emojiContainerRef = useRef<HTMLDivElement | null>(null);
+
+  activeOrderIdRef.current = orderId;
+  activeUserIdRef.current = sessionUserId;
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
-      if (chipTimerRef.current !== null) {
-        window.clearTimeout(chipTimerRef.current);
-      }
+      mountedRef.current = false;
     };
   }, []);
+
+  // Restore focus to composer input strictly after disabled state flushes to false.
+  useEffect(() => {
+    if (!sending && shouldRestoreFocusRef.current) {
+      shouldRestoreFocusRef.current = false;
+      inputRef.current?.focus();
+    }
+  }, [sending]);
 
   useEffect(() => {
     if (!emojiOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setEmojiOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [emojiOpen]);
-
-  useEffect(() => {
-    if (!session || !orderId) {
-      setOrder(null);
-      setMessages([]);
-      setLoadingOrder(false);
-      return;
-    }
-    let cancelled = false;
-    setOrder(null);
-    setLoadingOrder(true);
-    Promise.allSettled([api.deliveries.myOrders(), api.deliveries.runnerActive()])
-      .then(([myRes, runnerRes]) => {
-        if (cancelled) return;
-        const myList = myRes.status === 'fulfilled' ? (myRes.value.data ?? []) : [];
-        const runnerList = runnerRes.status === 'fulfilled' ? (runnerRes.value.data ?? []) : [];
-        const matched = [...myList, ...runnerList].find((o) => o.id === orderId) ?? null;
-        setOrder(matched);
-        setMessages(matched ? loadStoredMessages(orderId) : []);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingOrder(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [orderId, session?.user.id]);
-
-  // Real-time cross-tab synchronization via BroadcastChannel + storage event
-  useEffect(() => {
-    if (!session || !order || !orderId) return;
-    const key = storageKey(orderId);
-
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === key) {
-        setMessages(loadStoredMessages(orderId));
+      if (e.key === 'Escape') {
+        setEmojiOpen(false);
+        inputRef.current?.focus();
       }
     };
-    window.addEventListener('storage', onStorage);
-
-    let channel: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel !== 'undefined') {
-      channel = new BroadcastChannel(`digiyac-order-chat-${orderId}`);
-      channel.onmessage = () => {
-        setMessages(loadStoredMessages(orderId));
-      };
-    }
-
-    return () => {
-      window.removeEventListener('storage', onStorage);
-      channel?.close();
+    const onOutside = (e: MouseEvent | FocusEvent) => {
+      if (
+        emojiContainerRef.current &&
+        e.target instanceof Node &&
+        !emojiContainerRef.current.contains(e.target)
+      ) {
+        setEmojiOpen(false);
+      }
     };
-  }, [orderId, session?.user.id, order?.id]);
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('focusin', onOutside);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('focusin', onOutside);
+    };
+  }, [emojiOpen]);
 
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length]);
+  const fetchThread = useCallback(
+    async (silentResync = false) => {
+      if (!sessionUserId || !orderId) return;
+      const seq = ++loadSeqRef.current;
 
-  const isCourierViewer = Boolean(
-    session && order?.runnerId && order.runnerId === session.user.id,
+      // Validate UUID synchronously before network calls so malformed URLs render unavailable cleanly.
+      try {
+        encodeUuidParam(orderId, 'orderId');
+      } catch {
+        if (!silentResync) {
+          setLoadError({
+            kind: 'forbidden',
+            message: 'This order could not be found or you do not have permission to view its chat.',
+          });
+          setLoadingThread(false);
+        }
+        return;
+      }
+
+      if (!silentResync) {
+        setLoadingThread(true);
+        setLoadError(null);
+      }
+
+      const [threadRes, orderRes] = await Promise.allSettled([
+        api.orderChat.getThread(orderId),
+        api.deliveries.getById(orderId),
+      ]);
+
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
+
+      if (orderRes.status === 'fulfilled' && orderRes.value.data) {
+        setOrder(orderRes.value.data);
+        if (orderRes.value.data.arrivedDropoffAt) {
+          setArrivedAtDropoff(true);
+        }
+      }
+
+      if (threadRes.status === 'fulfilled' && threadRes.value.data) {
+        const thread = threadRes.value.data;
+        setTrackingCode(thread.trackingCode);
+        setOrderStatus(thread.orderStatus);
+        setCanSend(thread.canSend);
+        setMessages((prev) => (silentResync ? mergeMessages(prev, thread.messages) : thread.messages));
+        setLoadError(null);
+      } else if (!silentResync) {
+        const reason = threadRes.status === 'rejected' ? threadRes.reason : null;
+        if (reason instanceof ApiError && (reason.status === 403 || reason.status === 404 || reason.status === 400)) {
+          setLoadError({
+            kind: 'forbidden',
+            message:
+              reason.message ||
+              'This order could not be found or you do not have permission to view its chat.',
+          });
+        } else {
+          setLoadError({
+            kind: 'network',
+            message:
+              reason instanceof Error && reason.message
+                ? reason.message
+                : 'Could not load order chat right now. Check your connection and try again.',
+          });
+        }
+      }
+
+      if (!silentResync) {
+        setLoadingThread(false);
+      }
+    },
+    [orderId, sessionUserId],
   );
 
-  const viewerRole: SenderRole = isCourierViewer ? 'RUNNER' : 'CUSTOMER';
-  const isClosed =
-    loadingOrder || !order || order.status === 'CANCELLED' || order.status === 'REFUNDED';
+  // Full state reset on orderId or authenticated user switch to prevent cross-order leakage.
+  useEffect(() => {
+    loadSeqRef.current += 1;
+    sendEpochRef.current += 1;
+    sendingRef.current = false;
+    shouldRestoreFocusRef.current = false;
+    setOrder(null);
+    setTrackingCode(null);
+    setOrderStatus(null);
+    setCanSend(false);
+    setArrivedAtDropoff(false);
+    setMessages([]);
+    setLoadError(null);
+    setDraft('');
+    setSending(false);
+    setSendingChip(null);
+    setSendError(null);
+    setEmojiOpen(false);
+    setConnectionStatus('disconnected');
 
-  const quickChips = useMemo(() => {
-    if (isCourierViewer) return COURIER_CHIPS;
-    return getContextualCustomerChips(order?.status, order?.arrivedDropoffAt);
-  }, [isCourierViewer, order?.status, order?.arrivedDropoffAt]);
+    if (!sessionUserId || !orderId) {
+      setLoadingThread(false);
+      return;
+    }
+    void fetchThread(false);
+  }, [orderId, sessionUserId, fetchThread]);
 
-  function pushMessage(content: string) {
-    if (!session || !order || !orderId || isClosed) return;
-    const trimmed = content.trim();
-    if (!trimmed) return;
+  const isThreadReady = orderStatus !== null;
 
-    const nextMessage: ChatMessage = {
-      id:
-        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-          ? crypto.randomUUID()
-          : `msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      senderId: session.user.id,
-      senderRole: viewerRole,
-      content: trimmed,
-      createdAt: new Date().toISOString(),
-      read: false,
-    };
-
-    setMessages((prev) => {
-      const updated = [...prev, nextMessage];
-      saveStoredMessages(orderId, updated);
-      return updated;
+  // Live STOMP chat stream + reconnect resync (gated strictly until thread authorization succeeds;
+  // depends on boolean isThreadReady so status transitions never tear down active WebSockets).
+  useEffect(() => {
+    if (!sessionUserId || !orderId || loadingThread || loadError !== null || !isThreadReady) {
+      setConnectionStatus('disconnected');
+      return;
+    }
+    const targetOrderId = orderId;
+    const unsubChat = subscribeOrderChat(targetOrderId, {
+      onMessage: (incoming) => {
+        if (!mountedRef.current || activeOrderIdRef.current !== targetOrderId) return;
+        setMessages((prev) => mergeMessages(prev, [incoming]));
+      },
+      onStatusChange: (status) => {
+        if (mountedRef.current && activeOrderIdRef.current === targetOrderId) {
+          setConnectionStatus(status);
+        }
+      },
+      onReconnected: () => {
+        if (mountedRef.current && activeOrderIdRef.current === targetOrderId) {
+          void fetchThread(true);
+        }
+      },
     });
 
-    if (typeof BroadcastChannel !== 'undefined') {
-      const channel = new BroadcastChannel(`digiyac-order-chat-${orderId}`);
-      try {
-        channel.postMessage({ type: 'NEW_MESSAGE' });
-      } finally {
-        channel.close();
+    const unsubTracking = subscribeOrderTracking(targetOrderId, (update) => {
+      if (!mountedRef.current || activeOrderIdRef.current !== targetOrderId) return;
+      setOrderStatus(update.status);
+      setCanSend(isStatusWritable(update.status));
+      if (update.leg === 'AT_DROPOFF') {
+        setArrivedAtDropoff(true);
+      }
+      setOrder((prev) => (prev ? { ...prev, status: update.status } : prev));
+    });
+
+    return () => {
+      unsubChat();
+      unsubTracking();
+    };
+  }, [orderId, sessionUserId, loadingThread, loadError, isThreadReady, fetchThread]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    });
+  }, [messages.length]);
+
+  const isAdminViewer = Boolean(
+    session && (session.user.role === 'ADMIN' || session.user.role === 'SUPER_ADMIN'),
+  );
+  const hasSentAsRequester = Boolean(
+    session && messages.some((m) => m.senderId === session.user.id && m.senderRole === 'REQUESTER'),
+  );
+  const isCourierViewer = Boolean(
+    session &&
+      (order
+        ? order.runnerId === session.user.id
+        : messages.some((m) => m.senderId === session.user.id && m.senderRole === 'COURIER') ||
+          (!hasSentAsRequester && session.user.role === 'RUNNER')),
+  );
+  const effectiveStatus = orderStatus ?? order?.status ?? null;
+  const isClosed =
+    loadingThread || !canSend || (effectiveStatus !== null && !isStatusWritable(effectiveStatus));
+
+  const quickChips = useMemo(() => {
+    if (isAdminViewer) return [];
+    if (isCourierViewer) return getContextualCourierChips(effectiveStatus ?? undefined);
+    return getContextualCustomerChips(
+      effectiveStatus ?? undefined,
+      arrivedAtDropoff ? 'arrived' : order?.arrivedDropoffAt,
+    );
+  }, [isAdminViewer, isCourierViewer, effectiveStatus, arrivedAtDropoff, order?.arrivedDropoffAt]);
+
+  async function sendChatBody(rawBody: string, restoreDraftOnError: boolean) {
+    if (!sessionUserId || !orderId || isClosed || sendingRef.current) return;
+    const trimmed = rawBody.trim();
+    if (!trimmed) return;
+    if (trimmed.length > MAX_MESSAGE_CHARS) {
+      setSendError(`Messages must be ${MAX_MESSAGE_CHARS} characters or fewer.`);
+      return;
+    }
+
+    const targetOrderId = orderId;
+    const targetUserId = sessionUserId;
+    const epoch = sendEpochRef.current;
+
+    sendingRef.current = true;
+    setSending(true);
+    setSendError(null);
+    if (restoreDraftOnError) {
+      setDraft('');
+      setEmojiOpen(false);
+    }
+
+    try {
+      const res = await api.orderChat.sendMessage(targetOrderId, trimmed);
+      if (
+        !mountedRef.current ||
+        sendEpochRef.current !== epoch ||
+        activeOrderIdRef.current !== targetOrderId ||
+        activeUserIdRef.current !== targetUserId
+      ) {
+        return;
+      }
+      if (res.data) {
+        setMessages((prev) => mergeMessages(prev, [res.data!]));
+      }
+      if (restoreDraftOnError) {
+        shouldRestoreFocusRef.current = true;
+      }
+    } catch (err) {
+      if (
+        !mountedRef.current ||
+        sendEpochRef.current !== epoch ||
+        activeOrderIdRef.current !== targetOrderId ||
+        activeUserIdRef.current !== targetUserId
+      ) {
+        return;
+      }
+      if (restoreDraftOnError) {
+        setDraft((current) => (current.trim().length === 0 ? rawBody : current));
+        shouldRestoreFocusRef.current = true;
+      }
+      if (err instanceof ApiError) {
+        if (err.status === 409) {
+          setCanSend(false);
+          setSendError('Chat is closed for completed or cancelled deliveries.');
+        } else if (err.status === 429) {
+          setSendError('Too many messages sent. Please wait a few seconds and try again.');
+        } else {
+          setSendError(err.message || 'Could not send message. Please try again.');
+        }
+      } else {
+        setSendError('Network error while sending message. Please try again.');
+      }
+    } finally {
+      if (
+        mountedRef.current &&
+        sendEpochRef.current === epoch &&
+        activeOrderIdRef.current === targetOrderId &&
+        activeUserIdRef.current === targetUserId
+      ) {
+        sendingRef.current = false;
+        setSending(false);
       }
     }
   }
 
   function handleSendText(e: FormEvent) {
     e.preventDefault();
-    if (!draft.trim() || isClosed) return;
-    pushMessage(draft);
-    setDraft('');
-    setEmojiOpen(false);
-    inputRef.current?.focus();
+    if (!draft.trim() || isClosed || sendingRef.current) return;
+    void sendChatBody(draft, true);
   }
 
   function handleChipClick(chip: QuickChip) {
-    if (sendingChip || isClosed) return;
+    if (sendingRef.current || sendingChip || isClosed) return;
+    const epoch = sendEpochRef.current;
     setSendingChip(chip.code);
-    pushMessage(chip.label);
-    if (chipTimerRef.current !== null) {
-      window.clearTimeout(chipTimerRef.current);
-    }
-    chipTimerRef.current = window.setTimeout(() => {
-      setSendingChip(null);
-      chipTimerRef.current = null;
-    }, 250);
+    void sendChatBody(chip.label, false).finally(() => {
+      if (mountedRef.current && sendEpochRef.current === epoch) {
+        setSendingChip(null);
+      }
+    });
   }
 
   if (!session) {
@@ -290,13 +501,11 @@ export function OrderChatPage({ onRequireAuth }: OrderChatPageProps) {
     );
   }
 
-  if (!loadingOrder && !order) {
+  if (!loadingThread && loadError?.kind === 'forbidden') {
     return (
       <div className="mx-auto max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center sm:p-8">
         <h1 className="font-display text-xl font-bold text-[var(--ink)]">Order chat unavailable</h1>
-        <p className="mt-2 text-sm text-[var(--ink-muted)]">
-          This order could not be found or you do not have permission to view its chat.
-        </p>
+        <p className="mt-2 text-sm text-[var(--ink-muted)]">{loadError.message}</p>
         <button
           type="button"
           onClick={() => navigate('/orders')}
@@ -308,13 +517,59 @@ export function OrderChatPage({ onRequireAuth }: OrderChatPageProps) {
     );
   }
 
-  const headerName = isCourierViewer
-    ? order?.receiverName || 'Customer'
-    : order?.runnerId
-      ? 'Assigned Courier'
+  if (!loadingThread && loadError?.kind === 'network') {
+    return (
+      <div className="mx-auto max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center sm:p-8">
+        <h1 className="font-display text-xl font-bold text-[var(--ink)]">Unable to connect to chat</h1>
+        <p className="mt-2 text-sm text-[var(--ink-muted)]">{loadError.message}</p>
+        <div className="mt-5 flex items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => void fetchThread(false)}
+            className="pressable min-h-11 rounded-full bg-[#7356ed] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#5d43df]"
+          >
+            Try again
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/orders')}
+            className="pressable min-h-11 rounded-full border border-[var(--border)] px-5 py-2.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--surface-2)]"
+          >
+            Back
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const latestCounterpartyMessage = [...messages]
+    .reverse()
+    .find((m) => m.senderId !== session.user.id && m.senderRole !== 'ADMIN');
+
+  const headerName = isAdminViewer
+    ? trackingCode
+      ? `Order ${trackingCode}`
+      : 'Order Support Chat'
+    : isCourierViewer
+      ? latestCounterpartyMessage?.senderName || order?.receiverName || 'Customer'
+      : latestCounterpartyMessage?.senderName || (order?.runnerId ? 'Assigned Courier' : 'Your Courier');
+
+  const headerRoleLabel = isAdminViewer
+    ? 'Support view'
+    : isCourierViewer
+      ? 'Customer'
       : 'Your Courier';
-  const headerRoleLabel = isCourierViewer ? 'Customer' : 'Your Courier';
-  const headerOnline = Boolean(order?.runnerId || isCourierViewer);
+
+  const statusIndicator = isClosed
+    ? { dot: 'bg-[var(--ink-muted)]', text: 'Closed', textClass: 'text-[var(--ink-muted)]' }
+    : connectionStatus === 'connected'
+      ? { dot: 'bg-[var(--ok)]', text: 'Live', textClass: 'font-medium text-[var(--ok)]' }
+      : connectionStatus === 'reconnecting'
+        ? { dot: 'bg-[var(--warn)]', text: 'Reconnecting', textClass: 'font-medium text-[var(--warn)]' }
+        : { dot: 'bg-[var(--ink-muted)]', text: 'Connecting', textClass: 'text-[var(--ink-muted)]' };
+
+  const activeTrackingCode = trackingCode ?? order?.trackingCode ?? null;
+  const remainingChars = MAX_MESSAGE_CHARS - draft.length;
 
   return (
     <div className="mx-auto flex h-[calc(100dvh-7.5rem)] min-h-[500px] max-w-md flex-col overflow-hidden bg-[var(--surface)] sm:h-[calc(100dvh-9.5rem)] sm:max-w-lg sm:rounded-2xl sm:border sm:border-[var(--border)] sm:shadow-[0_14px_40px_-16px_rgba(11,34,48,0.14)]">
@@ -344,9 +599,7 @@ export function OrderChatPage({ onRequireAuth }: OrderChatPageProps) {
             </div>
             <span
               aria-hidden="true"
-              className={`absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--surface)] ${
-                headerOnline ? 'bg-[var(--ok)]' : 'bg-[var(--ink-muted)]'
-              }`}
+              className={`absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--surface)] ${statusIndicator.dot}`}
             />
           </div>
 
@@ -357,18 +610,22 @@ export function OrderChatPage({ onRequireAuth }: OrderChatPageProps) {
             <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--ink-muted)]">
               <span>{headerRoleLabel}</span>
               <span aria-hidden="true">·</span>
-              <span className={headerOnline ? 'font-medium text-[var(--ok)]' : 'text-[var(--ink-muted)]'}>
-                {headerOnline ? 'Online' : 'Waiting'}
-              </span>
+              <span className={statusIndicator.textClass}>{statusIndicator.text}</span>
             </div>
           </div>
         </div>
 
-        {order && (
-          <div className="flex shrink-0 flex-col items-end gap-1">
-            <OrderStatusBadge status={order.status} />
-          </div>
-        )}
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          {effectiveStatus && <OrderStatusBadge status={effectiveStatus} />}
+          {activeTrackingCode && (
+            <Link
+              to={`/d/${encodeURIComponent(activeTrackingCode)}`}
+              className="text-[11px] font-semibold text-[var(--brand-ink)] hover:underline"
+            >
+              Track {activeTrackingCode}
+            </Link>
+          )}
+        </div>
       </header>
 
       {/* Conversation */}
@@ -378,10 +635,10 @@ export function OrderChatPage({ onRequireAuth }: OrderChatPageProps) {
         aria-label="Order messages"
         className="flex-1 space-y-2.5 overflow-y-auto bg-[var(--bg)] px-4 py-4"
       >
-        {loadingOrder && messages.length === 0 ? (
-          <div className="space-y-3">
-            <div className="ml-auto h-10 w-44 animate-pulse rounded-[10px] bg-[var(--brand-tint)]" />
-            <div className="h-10 w-52 animate-pulse rounded-[10px] bg-[var(--surface-2)]" />
+        {loadingThread && messages.length === 0 ? (
+          <div className="space-y-3" aria-busy="true">
+            <div className="ml-auto h-10 w-44 rounded-[10px] bg-[var(--brand-tint)] motion-safe:animate-pulse" />
+            <div className="h-10 w-52 rounded-[10px] bg-[var(--surface-2)] motion-safe:animate-pulse" />
           </div>
         ) : messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
@@ -390,38 +647,56 @@ export function OrderChatPage({ onRequireAuth }: OrderChatPageProps) {
                 {order.pickupLabel} → {order.dropoffLabel}
               </div>
             )}
-            <p className="mt-3 text-sm font-semibold text-[var(--ink)]">Start a conversation</p>
-            <p className="mt-1 max-w-xs text-xs text-[var(--ink-muted)]">
-              Tap a quick status chip below or write a message to coordinate this delivery.
+            <p className="mt-3 text-sm font-semibold text-[var(--ink)]">
+              {isClosed ? 'No messages were exchanged on this order' : 'Start a conversation'}
             </p>
+            {!isClosed && (
+              <p className="mt-1 max-w-xs text-xs text-[var(--ink-muted)]">
+                Tap a quick status chip below or write a message to coordinate this delivery.
+              </p>
+            )}
           </div>
         ) : (
           messages.map((msg) => {
             const isMine = msg.senderId === session.user.id;
+            const isSupport = msg.senderRole === 'ADMIN';
+            const badge = !isMine ? roleBadgeLabel(msg.senderRole) : null;
 
             return (
               <div
                 key={msg.id}
                 className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
               >
+                {!isMine && (
+                  <div className="mb-1 flex items-center gap-1.5 px-1 text-[11px] font-semibold text-[var(--ink-muted)]">
+                    <span>{msg.senderName}</span>
+                    {badge && (
+                      <span className="rounded-full bg-[var(--brand-tint)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--brand-ink)]">
+                        {badge}
+                      </span>
+                    )}
+                  </div>
+                )}
                 <div
                   className={`max-w-[82%] rounded-[12px] px-3.5 py-2.5 text-[14px] leading-snug sm:max-w-[75%] ${
                     isMine
                       ? 'bg-[#7356ed] text-white'
-                      : 'border border-[var(--border)] bg-[var(--surface-2)] text-[var(--ink)]'
+                      : isSupport
+                        ? 'border border-[#7356ed]/35 bg-[var(--brand-tint)] text-[var(--ink)]'
+                        : 'border border-[var(--border)] bg-[var(--surface-2)] text-[var(--ink)]'
                   }`}
                 >
                   <div className="flex flex-wrap items-end gap-2.5">
-                    <span className="break-words">{msg.content}</span>
+                    <span className="whitespace-pre-wrap break-words">{msg.body}</span>
                     <span
                       className={`ml-auto shrink-0 translate-y-0.5 text-[10px] tabular-nums ${
-                        isMine ? 'text-white/95' : 'text-[var(--ink-muted)]'
+                        isMine ? 'text-white' : 'text-[var(--ink-muted)]'
                       }`}
                     >
                       {formatMessageTime(msg.createdAt)}
                       {isMine && (
-                        <span className="ml-1" role="img" aria-label={msg.read ? 'Read' : 'Delivered'}>
-                          {msg.read ? '✓✓' : '✓'}
+                        <span className="ml-1" role="img" aria-label="Sent">
+                          ✓
                         </span>
                       )}
                     </span>
@@ -434,27 +709,49 @@ export function OrderChatPage({ onRequireAuth }: OrderChatPageProps) {
         <div ref={messagesEndRef} />
       </div>
 
+      {/* Inline Send Error Banner */}
+      {sendError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 border-t border-[var(--danger)]/25 bg-[var(--danger)]/10 px-4 py-2 text-xs font-semibold text-[var(--danger)]"
+        >
+          <span>{sendError}</span>
+          <button
+            type="button"
+            onClick={() => setSendError(null)}
+            aria-label="Dismiss error"
+            className="inline-flex min-h-8 shrink-0 items-center rounded px-2.5 hover:bg-[var(--danger)]/15"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Quick Status Chips */}
       {quickChips.length > 0 && !isClosed && (
-        <div role="group" aria-label="Quick status chips" className="border-t border-[var(--border)] bg-[var(--surface)] px-4 pt-2.5 pb-2">
+        <div
+          role="group"
+          aria-label="Quick status chips"
+          className="border-t border-[var(--border)] bg-[var(--surface)] px-4 pt-2.5 pb-2"
+        >
           <div className="chip-scroll flex items-center gap-2 overflow-x-auto pb-0.5">
             {quickChips.map((chip) => (
-                <button
-                  key={chip.code}
-                  type="button"
-                  disabled={sendingChip !== null}
-                  onClick={() => handleChipClick(chip)}
-                  className="pressable inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#7356ed]/30 bg-[var(--brand-tint)] px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-[var(--brand-ink)] transition-colors hover:border-[#7356ed] hover:bg-[#7356ed] hover:text-white active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55"
-                >
-                  {chip.label}
-                </button>
+              <button
+                key={chip.code}
+                type="button"
+                disabled={sending || sendingChip !== null}
+                onClick={() => handleChipClick(chip)}
+                className="pressable inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#7356ed]/30 bg-[var(--brand-tint)] px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-[var(--brand-ink)] transition-colors hover:border-[#7356ed] hover:bg-[#7356ed] hover:text-white active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                {sendingChip === chip.code ? 'Sending...' : chip.label}
+              </button>
             ))}
           </div>
         </div>
       )}
 
       {/* Composer */}
-      <div className="relative bg-[var(--surface)] px-4 pt-1 pb-3.5">
+      <div ref={emojiContainerRef} className="relative bg-[var(--surface)] px-4 pt-1 pb-3.5">
         {emojiOpen && !isClosed && (
           <div
             id="chat-emoji-picker"
@@ -466,10 +763,12 @@ export function OrderChatPage({ onRequireAuth }: OrderChatPageProps) {
               <button
                 key={emoji}
                 type="button"
-                disabled={isClosed}
+                disabled={isClosed || sending}
                 aria-label={`Insert ${emoji}`}
                 onClick={() => {
-                  setDraft((prev) => `${prev}${emoji}`);
+                  setDraft((prev) =>
+                    prev.length + emoji.length <= MAX_MESSAGE_CHARS ? `${prev}${emoji}` : prev,
+                  );
                   setEmojiOpen(false);
                   inputRef.current?.focus();
                 }}
@@ -482,10 +781,10 @@ export function OrderChatPage({ onRequireAuth }: OrderChatPageProps) {
         )}
 
         <form onSubmit={handleSendText} className="flex items-center gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1.5">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 focus-within:border-[#7356ed]">
             <button
               type="button"
-              disabled={isClosed}
+              disabled={isClosed || sending}
               aria-expanded={emojiOpen}
               aria-controls="chat-emoji-picker"
               onClick={() => setEmojiOpen((o) => !o)}
@@ -509,17 +808,34 @@ export function OrderChatPage({ onRequireAuth }: OrderChatPageProps) {
               ref={inputRef}
               type="text"
               aria-label="Message"
+              maxLength={MAX_MESSAGE_CHARS}
               value={draft}
-              disabled={isClosed}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder={isClosed ? 'Chat is closed for this order' : 'Write a message...'}
+              disabled={isClosed || sending}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                if (sendError) setSendError(null);
+              }}
+              placeholder={
+                isClosed ? 'Chat is closed for this delivery' : 'Write a message...'
+              }
               className="min-w-0 flex-1 bg-transparent py-1.5 text-base text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none disabled:opacity-60 md:text-sm"
             />
+
+            {draft.length >= 850 && !isClosed && (
+              <span
+                aria-live="polite"
+                className={`shrink-0 pr-1 text-[10px] font-semibold tabular-nums ${
+                  remainingChars <= 40 ? 'text-[var(--danger)]' : 'text-[var(--ink-muted)]'
+                }`}
+              >
+                {remainingChars}
+              </span>
+            )}
           </div>
 
           <button
             type="submit"
-            disabled={isClosed || !draft.trim()}
+            disabled={isClosed || sending || !draft.trim()}
             aria-label="Send message"
             className="pressable inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#7356ed] text-white hover:bg-[#5d43df] disabled:cursor-not-allowed disabled:opacity-50"
           >
