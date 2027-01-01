@@ -17,8 +17,10 @@ interface SearchSuggestion {
   id?: string;
   name: string;
   subtitle: string;
-  coords: Coordinates;
+  coords: Coordinates | null;
   source: 'popular' | 'remote';
+  provider?: string;
+  needsDetails?: boolean;
 }
 
 interface LocationSearchInputProps {
@@ -47,9 +49,17 @@ function setClientCache(key: string, value: SearchSuggestion[]) {
   queryCache.set(key, value);
 }
 
+function createSessionToken(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `dgy-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 async function searchPlacesBackend(
   query: string,
   biasCoords: Coordinates | undefined,
+  sessionToken: string,
   signal: AbortSignal,
 ): Promise<SearchSuggestion[]> {
   const normalized = query.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -64,19 +74,31 @@ async function searchPlacesBackend(
   const res = await api.geo.searchPlaces(query.trim(), {
     bias: biasCoords,
     limit: 6,
+    sessionToken,
     signal,
   });
 
-  const suggestions: SearchSuggestion[] = (res.data ?? []).map((item) => ({
-    key: `geo-${item.id}`,
-    id: item.id,
-    name: item.name,
-    subtitle: item.subtitle || 'Ghana',
-    coords: { lat: item.lat, lng: item.lng },
-    source: 'remote',
-  }));
+  const suggestions: SearchSuggestion[] = (res.data ?? []).map((item) => {
+    const hasCoords =
+      typeof item.lat === 'number' &&
+      typeof item.lng === 'number' &&
+      Number.isFinite(item.lat) &&
+      Number.isFinite(item.lng);
+    return {
+      key: `geo-${item.id}`,
+      id: item.id,
+      name: item.name,
+      subtitle: item.subtitle || 'Ghana',
+      coords: hasCoords ? { lat: item.lat as number, lng: item.lng as number } : null,
+      source: 'remote',
+      provider: item.provider,
+      needsDetails: Boolean(item.needsDetails || !hasCoords),
+    };
+  });
 
-  if (suggestions.length > 0) {
+  // Never cache session-bound predictions (needsDetails) across rotated sessions.
+  const hasSessionBoundItems = suggestions.some((item) => item.needsDetails);
+  if (suggestions.length > 0 && !hasSessionBoundItems) {
     setClientCache(cacheKey, suggestions);
   }
   return suggestions;
@@ -113,16 +135,27 @@ export function LocationSearchInput({
   const mountedRef = useRef(true);
   const gpsSeqRef = useRef(0);
   const gpsAbortRef = useRef<AbortController | null>(null);
+  const detailsSeqRef = useRef(0);
+  const detailsAbortRef = useRef<AbortController | null>(null);
+  const sessionTokenRef = useRef<string | null>(null);
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState(value.name);
   const [isEditing, setIsEditing] = useState(false);
   const [remoteResults, setRemoteResults] = useState<SearchSuggestion[]>([]);
   const [searching, setSearching] = useState(false);
+  const [resolvingKey, setResolvingKey] = useState<string | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
+
+  function getOrCreateSessionToken(): string {
+    if (!sessionTokenRef.current) {
+      sessionTokenRef.current = createSessionToken();
+    }
+    return sessionTokenRef.current;
+  }
 
   function cancelPendingGps() {
     gpsSeqRef.current += 1;
@@ -133,6 +166,19 @@ export function LocationSearchInput({
     }
   }
 
+  function cancelPendingDetails() {
+    const hadInflight = detailsAbortRef.current !== null;
+    detailsSeqRef.current += 1;
+    detailsAbortRef.current?.abort();
+    detailsAbortRef.current = null;
+    if (hadInflight) {
+      sessionTokenRef.current = null;
+    }
+    if (mountedRef.current) {
+      setResolvingKey(null);
+    }
+  }
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -140,6 +186,9 @@ export function LocationSearchInput({
       gpsSeqRef.current += 1;
       gpsAbortRef.current?.abort();
       gpsAbortRef.current = null;
+      detailsSeqRef.current += 1;
+      detailsAbortRef.current?.abort();
+      detailsAbortRef.current = null;
     };
   }, []);
 
@@ -153,6 +202,8 @@ export function LocationSearchInput({
     if (!open) return;
     function closeIfOutside(target: EventTarget | null) {
       if (wrapperRef.current && target instanceof Node && !wrapperRef.current.contains(target)) {
+        cancelPendingDetails();
+        sessionTokenRef.current = null;
         setOpen(false);
         setIsEditing(false);
         setHighlightedIndex(-1);
@@ -198,12 +249,13 @@ export function LocationSearchInput({
     setSearchError(null);
 
     const controller = new AbortController();
+    const activeToken = getOrCreateSessionToken();
     const timer = window.setTimeout(() => {
       const bias =
         typeof biasLat === 'number' && typeof biasLng === 'number'
           ? { lat: biasLat, lng: biasLng }
           : undefined;
-      void searchPlacesBackend(trimmed, bias, controller.signal)
+      void searchPlacesBackend(trimmed, bias, activeToken, controller.signal)
         .then((items) => {
           if (!controller.signal.aborted && mountedRef.current) {
             setRemoteResults(items);
@@ -296,13 +348,75 @@ export function LocationSearchInput({
   }, [activeOptionId]);
 
   function handleSelect(suggestion: SearchSuggestion) {
+    if (resolvingKey === suggestion.key) return;
     cancelPendingGps();
-    onChange({ id: suggestion.id, name: suggestion.name, coords: suggestion.coords });
-    setQuery(suggestion.name);
-    setIsEditing(false);
-    setOpen(false);
-    setHighlightedIndex(-1);
+    cancelPendingDetails();
     setGpsError(null);
+
+    if (!suggestion.needsDetails && suggestion.coords) {
+      sessionTokenRef.current = null;
+      onChange({ id: suggestion.id, name: suggestion.name, coords: suggestion.coords });
+      setQuery(suggestion.name);
+      setIsEditing(false);
+      setOpen(false);
+      setHighlightedIndex(-1);
+      return;
+    }
+
+    if (!suggestion.id) {
+      setSearchError('Could not resolve coordinates for this place. Tap the map to drop your pin.');
+      return;
+    }
+
+    const controller = new AbortController();
+    detailsAbortRef.current = controller;
+    const seq = ++detailsSeqRef.current;
+    const tokenForDetails = sessionTokenRef.current ?? undefined;
+    setResolvingKey(suggestion.key);
+    setSearchError(null);
+
+    void api.geo
+      .getPlaceDetails(suggestion.id, tokenForDetails, controller.signal)
+      .then((res) => {
+        if (!mountedRef.current || seq !== detailsSeqRef.current || controller.signal.aborted) return;
+        const resolved = res.data;
+        if (
+          !resolved ||
+          typeof resolved.lat !== 'number' ||
+          typeof resolved.lng !== 'number' ||
+          !Number.isFinite(resolved.lat) ||
+          !Number.isFinite(resolved.lng)
+        ) {
+          setSearchError('Could not resolve exact coordinates. Try another suggestion or tap the map.');
+          return;
+        }
+        sessionTokenRef.current = null;
+        const finalName = resolved.name?.trim() || suggestion.name;
+        onChange({
+          id: resolved.id,
+          name: finalName,
+          coords: { lat: resolved.lat, lng: resolved.lng },
+        });
+        setQuery(finalName);
+        setIsEditing(false);
+        setOpen(false);
+        setHighlightedIndex(-1);
+      })
+      .catch((err) => {
+        if (!mountedRef.current || seq !== detailsSeqRef.current || controller.signal.aborted) return;
+        sessionTokenRef.current = null;
+        setSearchError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Could not resolve coordinates for this place. Tap the map to drop your pin.',
+        );
+      })
+      .finally(() => {
+        if (mountedRef.current && seq === detailsSeqRef.current) {
+          detailsAbortRef.current = null;
+          setResolvingKey(null);
+        }
+      });
   }
 
   function handleUseLiveLocation() {
@@ -310,6 +424,8 @@ export function LocationSearchInput({
       setGpsError('Live GPS is not supported on this browser.');
       return;
     }
+    cancelPendingDetails();
+    sessionTokenRef.current = null;
     gpsAbortRef.current?.abort();
     const controller = new AbortController();
     gpsAbortRef.current = controller;
@@ -347,6 +463,8 @@ export function LocationSearchInput({
       if (open) {
         e.preventDefault();
         cancelPendingGps();
+        cancelPendingDetails();
+        sessionTokenRef.current = null;
         setOpen(false);
         setIsEditing(false);
         setHighlightedIndex(-1);
@@ -386,13 +504,15 @@ export function LocationSearchInput({
 
   const liveAnnouncement = !open
     ? ''
-    : isTypingQuery && searching
-      ? 'Searching places across Ghana.'
-      : isTypingQuery && orderedSuggestions.length > 0
-        ? `${orderedSuggestions.length} places found.`
-        : isTypingQuery && !searching && orderedSuggestions.length === 0
-          ? searchError ?? `No places found for ${query.trim()}.`
-          : '';
+    : resolvingKey
+      ? 'Resolving place coordinates.'
+      : isTypingQuery && searching
+        ? 'Searching places across Ghana.'
+        : isTypingQuery && orderedSuggestions.length > 0
+          ? `${orderedSuggestions.length} ${orderedSuggestions.length === 1 ? 'place' : 'places'} found.`
+          : isTypingQuery && !searching && orderedSuggestions.length === 0
+            ? searchError ?? `No places found for ${query.trim()}.`
+            : '';
 
   const containerClasses =
     variant === 'well'
@@ -436,6 +556,7 @@ export function LocationSearchInput({
             }}
             onChange={(e) => {
               cancelPendingGps();
+              cancelPendingDetails();
               setQuery(e.target.value);
               setIsEditing(true);
               setOpen(true);
@@ -455,6 +576,8 @@ export function LocationSearchInput({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               cancelPendingGps();
+              cancelPendingDetails();
+              sessionTokenRef.current = null;
               setQuery('');
               setIsEditing(true);
               setHighlightedIndex(-1);
@@ -502,6 +625,12 @@ export function LocationSearchInput({
             </div>
           )}
 
+          {searchError && orderedSuggestions.length > 0 && (
+            <div role="alert" className="px-3 py-1.5 text-[11px] font-medium text-[var(--danger)]">
+              {searchError}
+            </div>
+          )}
+
           {isTypingQuery && searching && (
             <div className="mt-1 border-t border-[var(--border)] px-3 py-2.5 text-xs font-medium text-[var(--ink-muted)]">
               Searching places across Ghana...
@@ -538,11 +667,19 @@ export function LocationSearchInput({
                         <div className="truncate text-xs font-bold text-[var(--ink)]">{item.name}</div>
                         <div className="truncate text-[11px] text-[var(--ink-muted)]">{item.subtitle}</div>
                       </div>
-                      {item.source === 'popular' && (
+                      {resolvingKey === item.key ? (
+                        <span className="shrink-0 rounded-full bg-[#7356ed]/12 px-2 py-0.5 text-[10px] font-bold text-[var(--brand-ink)]">
+                          Pinpointing...
+                        </span>
+                      ) : item.provider === 'digiyac' ? (
+                        <span className="shrink-0 rounded-full bg-[#7356ed]/12 px-2 py-0.5 text-[10px] font-bold text-[var(--brand-ink)]">
+                          Verified
+                        </span>
+                      ) : item.source === 'popular' ? (
                         <span className="shrink-0 rounded-full bg-[#7356ed]/12 px-2 py-0.5 text-[10px] font-bold text-[var(--brand-ink)]">
                           Hub
                         </span>
-                      )}
+                      ) : null}
                     </button>
                   );
                 })}

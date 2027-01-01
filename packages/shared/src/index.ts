@@ -113,11 +113,14 @@ export interface PlaceSuggestion {
   id: string;
   name: string;
   subtitle: string;
-  lat: number;
-  lng: number;
+  lat: number | null;
+  lng: number | null;
   city: string | null;
   region: string | null;
   provider: string;
+  needsDetails?: boolean;
+  category?: string | null;
+  digitalAddress?: string | null;
 }
 
 export interface ReverseGeocodeResult {
@@ -1150,7 +1153,7 @@ export const api = {
   geo: {
     searchPlaces: (
       query: string,
-      options?: { bias?: Coordinates; limit?: number; signal?: AbortSignal },
+      options?: { bias?: Coordinates; limit?: number; sessionToken?: string; signal?: AbortSignal },
     ) => {
       const params = new URLSearchParams({ q: query });
       if (options?.bias) {
@@ -1160,8 +1163,22 @@ export const api = {
       if (options?.limit) {
         params.set('limit', String(options.limit));
       }
+      if (options?.sessionToken) {
+        params.set('sessionToken', options.sessionToken);
+      }
       return fetchApi<PlaceSuggestion[]>(`/api/v1/geo/places/search?${params.toString()}`, {
         signal: options?.signal,
+        skipSessionClearOn401: true,
+        skipAutoRefresh: true,
+      });
+    },
+    getPlaceDetails: (placeId: string, sessionToken?: string, signal?: AbortSignal) => {
+      const params = new URLSearchParams({ placeId });
+      if (sessionToken) {
+        params.set('sessionToken', sessionToken);
+      }
+      return fetchApi<PlaceSuggestion>(`/api/v1/geo/places/details?${params.toString()}`, {
+        signal,
         skipSessionClearOn401: true,
         skipAutoRefresh: true,
       });
