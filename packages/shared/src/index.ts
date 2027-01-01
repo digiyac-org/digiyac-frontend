@@ -247,6 +247,35 @@ export interface OrderCreatedResponse {
   deliveryOtp: string;
 }
 
+export type TrackingLeg = 'TO_PICKUP' | 'AT_PICKUP' | 'TO_DROPOFF' | 'AT_DROPOFF';
+
+export interface LiveCourierLocationView {
+  lat: number;
+  lng: number;
+  headingDegrees: number | null;
+  speedMps: number | null;
+  distanceRemainingMeters: number;
+  etaMinutes: number;
+  estimatedArrivalAt: string;
+  leg: TrackingLeg | string;
+  updatedAt: string;
+}
+
+export interface OrderTrackingUpdateEvent {
+  orderId: string;
+  trackingCode: string | null;
+  status: OrderStatus;
+  lat: number | null;
+  lng: number | null;
+  headingDegrees: number | null;
+  speedMps: number | null;
+  distanceRemainingMeters: number | null;
+  etaMinutes: number | null;
+  estimatedArrivalAt: string | null;
+  leg: TrackingLeg | string | null;
+  updatedAt: string;
+}
+
 export interface PublicTrackingResponse {
   trackingCode: string;
   status: OrderStatus;
@@ -261,6 +290,7 @@ export interface PublicTrackingResponse {
   deliveryFeeMinor: number;
   waitingTimerStartedAt: string | null;
   deliveredAt: string | null;
+  liveCourier?: LiveCourierLocationView | null;
 }
 
 export interface GeoLocationRequest {
@@ -451,6 +481,8 @@ export interface RunnerPresenceRequest {
   universityId: string;
   lat: number;
   lng: number;
+  headingDegrees?: number | null;
+  speedMps?: number | null;
 }
 
 export interface RunnerPresenceResponse {
@@ -584,7 +616,7 @@ export function clearStoredSession(): void {
 
 export function subscribeSession(listener: () => void): () => void {
   const onStorage = (e: StorageEvent) => {
-    if (e.key === SESSION_STORAGE_KEY) listener();
+    if (e.key === SESSION_STORAGE_KEY || e.key === null) listener();
   };
   window.addEventListener(SESSION_EVENT, listener);
   window.addEventListener('storage', onStorage);
@@ -606,6 +638,22 @@ export function formatMinorCurrency(amountMinor: number, currency = 'GHS'): stri
   } catch {
     return `${currency} ${major.toFixed(2)}`;
   }
+}
+
+export function formatDistanceLabel(meters: number): string {
+  if (!Number.isFinite(meters) || meters < 0) return '0 m';
+  if (meters < 1_000) return `${Math.round(meters)} m`;
+  return `${(meters / 1_000).toFixed(1)} km`;
+}
+
+export function formatRelativeSignal(isoTimestamp: string, nowMs: number): string {
+  const parsed = Date.parse(isoTimestamp);
+  if (!Number.isFinite(parsed)) return 'Live signal';
+  const elapsedSec = Math.max(0, Math.floor((nowMs - parsed) / 1000));
+  if (elapsedSec < 8) return 'Updated just now';
+  if (elapsedSec < 60) return `Updated ${elapsedSec}s ago`;
+  const mins = Math.floor(elapsedSec / 60);
+  return `Updated ${mins}m ago`;
 }
 
 export function distanceMeters(a: Coordinates, b: Coordinates): number {
@@ -1184,6 +1232,12 @@ export const api = {
       fetchApi<RunnerPresenceResponse>('/api/v1/dispatch/presence/heartbeat', {
         method: 'POST',
         body: JSON.stringify(body),
+      }),
+    telemetry: (body: RunnerPresenceRequest) =>
+      fetchApi<RunnerPresenceResponse>('/api/v1/dispatch/telemetry', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        skipSessionClearOn401: true,
       }),
     goOffline: (universityId: string) =>
       fetchApi<RunnerPresenceResponse>(

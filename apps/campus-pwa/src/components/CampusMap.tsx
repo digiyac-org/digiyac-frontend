@@ -15,6 +15,9 @@ interface CampusMapProps {
   center: Coordinates;
   pickupPin?: Coordinates;
   dropoffPin?: Coordinates;
+  courierPin?: Coordinates | null;
+  courierHeading?: number | null;
+  courierEtaLabel?: string | null;
   pickupLabel?: string;
   dropoffLabel?: string;
   landmarks?: CampusLandmarkPreset[];
@@ -22,6 +25,7 @@ interface CampusMapProps {
   onSelectPin?: (coords: Coordinates) => void;
   heightClass?: string;
   layerToggleClassName?: string;
+  recenterClassName?: string;
 }
 
 type MapMode = 'street' | 'satellite';
@@ -29,6 +33,52 @@ type MapMode = 'street' | 'satellite';
 const GOOGLE_MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim() ?? '';
 const MAPBOX_TOKEN = (import.meta.env.VITE_MAPBOX_TOKEN as string | undefined)?.trim() ?? '';
 const OPENFREEMAP_STREET_URL = 'https://tiles.openfreemap.org/styles/liberty';
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function animateCoordinates(
+  from: Coordinates,
+  to: Coordinates,
+  onStep: (pos: Coordinates) => void,
+  durationMs = 850,
+): () => void {
+  const latDelta = to.lat - from.lat;
+  const lngDelta = to.lng - from.lng;
+  if (
+    prefersReducedMotion() ||
+    (Math.abs(latDelta) < 0.000002 && Math.abs(lngDelta) < 0.000002) ||
+    Math.abs(latDelta) > 0.05 ||
+    Math.abs(lngDelta) > 0.05
+  ) {
+    onStep(to);
+    return () => {};
+  }
+
+  let frameId = 0;
+  let cancelled = false;
+  const start = performance.now();
+
+  const tick = (now: number) => {
+    if (cancelled) return;
+    const t = Math.min(1, (now - start) / durationMs);
+    const eased = 1 - Math.pow(1 - t, 3);
+    onStep({
+      lat: from.lat + latDelta * eased,
+      lng: from.lng + lngDelta * eased,
+    });
+    if (t < 1) {
+      frameId = window.requestAnimationFrame(tick);
+    }
+  };
+
+  frameId = window.requestAnimationFrame(tick);
+  return () => {
+    cancelled = true;
+    if (frameId) window.cancelAnimationFrame(frameId);
+  };
+}
 
 function MapLayerToggle({
   mapMode,
@@ -43,14 +93,14 @@ function MapLayerToggle({
     <div
       role="group"
       aria-label="Map layer mode"
-      className={`absolute z-10 inline-flex items-center rounded-lg border border-slate-200/80 bg-white/95 p-0.5 backdrop-blur-sm ${className}`}
+      className={`absolute z-10 inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--surface)]/95 p-0.5 shadow-sm backdrop-blur-sm ${className}`}
     >
       <button
         type="button"
         onClick={() => onChange('street')}
         aria-pressed={mapMode === 'street'}
-        className={`rounded-md px-2.5 py-1 text-xs font-bold transition-colors ${
-          mapMode === 'street' ? 'bg-[#7356ed] text-[#0b2230]' : 'text-slate-600 hover:text-[#0b2230]'
+        className={`min-h-8 rounded-md px-3 py-1.5 text-xs font-bold transition-colors ${
+          mapMode === 'street' ? 'bg-[#7356ed] text-white' : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
         }`}
       >
         Map
@@ -59,13 +109,35 @@ function MapLayerToggle({
         type="button"
         onClick={() => onChange('satellite')}
         aria-pressed={mapMode === 'satellite'}
-        className={`rounded-md px-2.5 py-1 text-xs font-bold transition-colors ${
-          mapMode === 'satellite' ? 'bg-[#7356ed] text-[#0b2230]' : 'text-slate-600 hover:text-[#0b2230]'
+        className={`min-h-8 rounded-md px-3 py-1.5 text-xs font-bold transition-colors ${
+          mapMode === 'satellite' ? 'bg-[#7356ed] text-white' : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
         }`}
       >
         Satellite
       </button>
     </div>
+  );
+}
+
+function MapRecenterButton({ onClick, className }: { onClick: () => void; className: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Recenter map on delivery route"
+      className={`pressable absolute z-10 inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-3 py-1.5 text-xs font-bold text-[var(--ink)] shadow-sm backdrop-blur-sm hover:bg-[var(--surface-2)] ${className}`}
+    >
+      <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <circle cx="10" cy="10" r="3" stroke="currentColor" strokeWidth="1.8" />
+        <path
+          d="M10 2.5V5M10 15V17.5M2.5 10H5M15 10H17.5"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+      </svg>
+      <span>Recenter</span>
+    </button>
   );
 }
 
@@ -77,6 +149,9 @@ function GoogleCampusMap({
   center,
   pickupPin,
   dropoffPin,
+  courierPin,
+  courierHeading,
+  courierEtaLabel,
   pickupLabel,
   dropoffLabel,
   landmarks,
@@ -84,6 +159,7 @@ function GoogleCampusMap({
   onSelectPin,
   heightClass = 'h-64',
   layerToggleClassName = 'bottom-3 left-3',
+  recenterClassName = 'right-3 bottom-8',
   onFallback,
 }: CampusMapProps & { onFallback: () => void }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -91,6 +167,12 @@ function GoogleCampusMap({
   const mapRef = useRef<GoogleMapInstance | null>(null);
   const pickupMarkerRef = useRef<GoogleMarkerInstance | null>(null);
   const dropoffMarkerRef = useRef<GoogleMarkerInstance | null>(null);
+  const courierMarkerRef = useRef<GoogleMarkerInstance | null>(null);
+  const lastCourierPosRef = useRef<Coordinates | null>(null);
+  const didFitCourierRef = useRef(false);
+  const zoomCapTimerRef = useRef<number | null>(null);
+  const courierActiveRef = useRef(Boolean(courierPin));
+  courierActiveRef.current = Boolean(courierPin);
   const landmarkMarkersRef = useRef<GoogleMarkerInstance[]>([]);
   const routeCasingRef = useRef<GooglePolylineInstance | null>(null);
   const routeLineRef = useRef<GooglePolylineInstance | null>(null);
@@ -163,6 +245,14 @@ function GoogleCampusMap({
       unsubscribeAuth();
       pickupMarkerRef.current?.setMap(null);
       dropoffMarkerRef.current?.setMap(null);
+      courierMarkerRef.current?.setMap(null);
+      courierMarkerRef.current = null;
+      lastCourierPosRef.current = null;
+      didFitCourierRef.current = false;
+      if (zoomCapTimerRef.current !== null) {
+        window.clearTimeout(zoomCapTimerRef.current);
+        zoomCapTimerRef.current = null;
+      }
       landmarkMarkersRef.current.forEach((m) => m.setMap(null));
       routeCasingRef.current?.setMap(null);
       routeLineRef.current?.setMap(null);
@@ -280,11 +370,15 @@ function GoogleCampusMap({
     routeLineRef.current?.setPath(fallbackPath);
 
     const fitPath = (path: { lat: number; lng: number }[]) => {
-      if (onSelectPinRef.current || path.length < 2) return;
+      if (onSelectPinRef.current || path.length < 2 || courierActiveRef.current) return;
       const bounds = new gmaps.LatLngBounds();
       for (const pt of path) bounds.extend(pt);
       map.fitBounds(bounds, { top: 72, right: 80, bottom: 60, left: 72 });
-      window.setTimeout(() => {
+      if (zoomCapTimerRef.current !== null) {
+        window.clearTimeout(zoomCapTimerRef.current);
+      }
+      zoomCapTimerRef.current = window.setTimeout(() => {
+        zoomCapTimerRef.current = null;
         const z = map.getZoom();
         if (z && z > 17) map.setZoom(17);
       }, 120);
@@ -313,8 +407,72 @@ function GoogleCampusMap({
 
     return () => {
       cancelled = true;
+      if (zoomCapTimerRef.current !== null) {
+        window.clearTimeout(zoomCapTimerRef.current);
+        zoomCapTimerRef.current = null;
+      }
     };
-  }, [pickupPin, dropoffPin, pickupLabel, dropoffLabel, ready]);
+  }, [pickupPin?.lat, pickupPin?.lng, dropoffPin?.lat, dropoffPin?.lng, pickupLabel, dropoffLabel, ready]);
+
+  useEffect(() => {
+    const gmaps = gmapsRef.current;
+    const map = mapRef.current;
+    if (!ready || !gmaps || !map) return;
+
+    if (!courierPin) {
+      courierMarkerRef.current?.setMap(null);
+      courierMarkerRef.current = null;
+      lastCourierPosRef.current = null;
+      didFitCourierRef.current = false;
+      return;
+    }
+
+    const hasHeading = typeof courierHeading === 'number' && Number.isFinite(courierHeading);
+    const markerIcon = {
+      path: hasHeading ? gmaps.SymbolPath.FORWARD_CLOSED_ARROW : gmaps.SymbolPath.CIRCLE,
+      scale: hasHeading ? 6.5 : 10,
+      fillColor: '#7356ed',
+      fillOpacity: 1,
+      strokeColor: '#ffffff',
+      strokeWeight: 2.5,
+      ...(hasHeading ? { rotation: courierHeading } : {}),
+    };
+    const title = courierEtaLabel ? `Courier · ${courierEtaLabel}` : 'Live courier location';
+
+    if (!courierMarkerRef.current) {
+      courierMarkerRef.current = new gmaps.Marker({
+        position: { lat: courierPin.lat, lng: courierPin.lng },
+        map,
+        title,
+        icon: markerIcon,
+        zIndex: 20,
+      });
+      lastCourierPosRef.current = courierPin;
+
+      if (!onSelectPinRef.current && !didFitCourierRef.current) {
+        didFitCourierRef.current = true;
+        const bounds = new gmaps.LatLngBounds();
+        if (pickupPin) bounds.extend(pickupPin);
+        if (dropoffPin) bounds.extend(dropoffPin);
+        bounds.extend(courierPin);
+        map.fitBounds(bounds, { top: 72, right: 80, bottom: 64, left: 72 });
+      }
+      return;
+    }
+
+    courierMarkerRef.current.setIcon?.(markerIcon);
+    courierMarkerRef.current.setTitle?.(title);
+
+    const startPos = lastCourierPosRef.current ?? courierPin;
+    const stopAnim = animateCoordinates(startPos, courierPin, (step) => {
+      courierMarkerRef.current?.setPosition(step);
+      lastCourierPosRef.current = step;
+    });
+
+    return () => {
+      stopAnim();
+    };
+  }, [courierPin?.lat, courierPin?.lng, courierHeading, courierEtaLabel, ready]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -325,12 +483,38 @@ function GoogleCampusMap({
     }
   }, [activeMode, ready]);
 
+  function handleRecenter() {
+    const gmaps = gmapsRef.current;
+    const map = mapRef.current;
+    if (!gmaps || !map) return;
+    const pts = [pickupPin, dropoffPin, courierPin].filter((p): p is Coordinates => Boolean(p));
+    if (pts.length === 0) return;
+    if (pts.length === 1) {
+      map.panTo(pts[0]);
+      return;
+    }
+    const bounds = new gmaps.LatLngBounds();
+    for (const pt of pts) bounds.extend(pt);
+    map.fitBounds(bounds, { top: 72, right: 80, bottom: 64, left: 72 });
+    if (zoomCapTimerRef.current !== null) {
+      window.clearTimeout(zoomCapTimerRef.current);
+    }
+    zoomCapTimerRef.current = window.setTimeout(() => {
+      zoomCapTimerRef.current = null;
+      const z = map.getZoom();
+      if (z && z > 17) map.setZoom(17);
+    }, 120);
+  }
+
   return (
     <div
-      className={`relative w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[#eaf3f8] ${heightClass}`}
+      className={`relative w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] ${heightClass}`}
     >
       <div ref={containerRef} aria-label="Interactive delivery map" className="h-full w-full" />
       <MapLayerToggle mapMode={mapMode} onChange={setMapMode} className={layerToggleClassName} />
+      {!onSelectPin && (pickupPin || dropoffPin || courierPin) && (
+        <MapRecenterButton onClick={handleRecenter} className={recenterClassName} />
+      )}
     </div>
   );
 }
@@ -563,7 +747,7 @@ function fitRouteBounds(map: maplibregl.Map, coords: [number, number][], duratio
   map.fitBounds(new maplibregl.LngLatBounds([minLng, minLat], [maxLng, maxLat]), {
     padding: { top: 76, right: 96, bottom: 64, left: 72 },
     maxZoom: 17,
-    duration,
+    duration: prefersReducedMotion() ? 0 : duration,
   });
 }
 
@@ -613,10 +797,105 @@ function createPinElement(
   return el;
 }
 
+interface CourierPinParts {
+  root: HTMLDivElement;
+  arrowWrap: HTMLDivElement;
+  etaPill: HTMLSpanElement;
+}
+
+function createCourierPinElement(heading?: number | null, etaLabel?: string | null): CourierPinParts {
+  const root = document.createElement('div');
+  root.setAttribute('role', 'img');
+  root.style.position = 'relative';
+  root.style.width = '36px';
+  root.style.height = '36px';
+  root.style.display = 'flex';
+  root.style.alignItems = 'center';
+  root.style.justifyContent = 'center';
+  root.setAttribute('aria-label', etaLabel ? `Live courier location, ${etaLabel}` : 'Live courier location');
+
+  const halo = document.createElement('span');
+  halo.className = 'courier-pin-halo';
+  halo.style.position = 'absolute';
+  halo.style.inset = '0';
+  halo.style.borderRadius = '9999px';
+  halo.style.backgroundColor = 'rgba(115, 86, 237, 0.38)';
+  halo.style.pointerEvents = 'none';
+  root.appendChild(halo);
+
+  const core = document.createElement('div');
+  core.style.position = 'relative';
+  core.style.width = '34px';
+  core.style.height = '34px';
+  core.style.borderRadius = '9999px';
+  core.style.backgroundColor = '#7356ed';
+  core.style.border = '2.5px solid #ffffff';
+  core.style.boxShadow = '0 6px 16px rgba(43, 32, 70, 0.38)';
+  core.style.display = 'flex';
+  core.style.alignItems = 'center';
+  core.style.justifyContent = 'center';
+
+  const arrowWrap = document.createElement('div');
+  arrowWrap.style.display = 'flex';
+  arrowWrap.style.alignItems = 'center';
+  arrowWrap.style.justifyContent = 'center';
+  arrowWrap.style.transition = prefersReducedMotion()
+    ? 'none'
+    : 'transform 260ms cubic-bezier(0.23, 1, 0.32, 1)';
+  if (typeof heading === 'number' && Number.isFinite(heading)) {
+    arrowWrap.style.transform = `rotate(${heading}deg)`;
+  }
+
+  const svgNs = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNs, 'svg');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('viewBox', '0 0 20 20');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const path = document.createElementNS(svgNs, 'path');
+  path.setAttribute('d', 'M10 2.5L16.5 16.5L10 13.2L3.5 16.5L10 2.5Z');
+  path.setAttribute('fill', '#ffffff');
+  svg.appendChild(path);
+  arrowWrap.appendChild(svg);
+  core.appendChild(arrowWrap);
+  root.appendChild(core);
+
+  const etaPill = document.createElement('span');
+  etaPill.style.position = 'absolute';
+  etaPill.style.bottom = '42px';
+  etaPill.style.left = '50%';
+  etaPill.style.transform = 'translateX(-50%)';
+  etaPill.style.whiteSpace = 'nowrap';
+  etaPill.style.pointerEvents = 'none';
+  etaPill.style.backgroundColor = '#11151f';
+  etaPill.style.color = '#ffffff';
+  etaPill.style.fontSize = '11px';
+  etaPill.style.fontWeight = '700';
+  etaPill.style.fontVariantNumeric = 'tabular-nums';
+  etaPill.style.padding = '3px 9px';
+  etaPill.style.borderRadius = '9999px';
+  etaPill.style.border = '1px solid rgba(255, 255, 255, 0.16)';
+  etaPill.style.boxShadow = '0 6px 16px rgba(9, 11, 16, 0.32)';
+  if (etaLabel) {
+    etaPill.textContent = etaLabel;
+    etaPill.style.display = 'inline-block';
+  } else {
+    etaPill.style.display = 'none';
+  }
+  root.appendChild(etaPill);
+
+  return { root, arrowWrap, etaPill };
+}
+
 function MapLibreCampusMap({
   center,
   pickupPin,
   dropoffPin,
+  courierPin,
+  courierHeading,
+  courierEtaLabel,
   pickupLabel,
   dropoffLabel,
   landmarks,
@@ -624,11 +903,19 @@ function MapLibreCampusMap({
   onSelectPin,
   heightClass = 'h-64',
   layerToggleClassName = 'bottom-3 left-3',
+  recenterClassName = 'right-3 bottom-8',
 }: CampusMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const pickupMarkerRef = useRef<maplibregl.Marker | null>(null);
   const dropoffMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const courierMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const courierPartsRef = useRef<CourierPinParts | null>(null);
+  const lastCourierPosRef = useRef<Coordinates | null>(null);
+  const continuousHeadingRef = useRef<number | null>(null);
+  const didFitCourierRef = useRef(false);
+  const courierActiveRef = useRef(Boolean(courierPin));
+  courierActiveRef.current = Boolean(courierPin);
 
   const [mapMode, setMapMode] = useState<MapMode>('street');
   const appliedModeRef = useRef<MapMode>('street');
@@ -709,6 +996,12 @@ function MapLibreCampusMap({
 
     return () => {
       hoverPopup.remove();
+      courierMarkerRef.current?.remove();
+      courierMarkerRef.current = null;
+      courierPartsRef.current = null;
+      lastCourierPosRef.current = null;
+      continuousHeadingRef.current = null;
+      didFitCourierRef.current = false;
       resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
@@ -757,7 +1050,7 @@ function MapLibreCampusMap({
     routeCoordsRef.current = straight;
     syncRouteLine(map, straight);
 
-    if (!onSelectPinRef.current) {
+    if (!onSelectPinRef.current && !courierActiveRef.current) {
       fitRouteBounds(map, straight, 350);
     }
 
@@ -768,7 +1061,7 @@ function MapLibreCampusMap({
       if (controller.signal.aborted || !roadCoords) return;
       routeCoordsRef.current = roadCoords;
       syncRouteLine(map, roadCoords);
-      if (!onSelectPinRef.current) {
+      if (!onSelectPinRef.current && !courierActiveRef.current) {
         fitRouteBounds(map, roadCoords, 350);
       }
     });
@@ -776,23 +1069,115 @@ function MapLibreCampusMap({
     return () => {
       controller.abort();
     };
-  }, [pickupPin, dropoffPin, pickupLabel, dropoffLabel]);
+  }, [pickupPin?.lat, pickupPin?.lng, dropoffPin?.lat, dropoffPin?.lng, pickupLabel, dropoffLabel]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (!courierPin) {
+      courierMarkerRef.current?.remove();
+      courierMarkerRef.current = null;
+      courierPartsRef.current = null;
+      lastCourierPosRef.current = null;
+      continuousHeadingRef.current = null;
+      didFitCourierRef.current = false;
+      return;
+    }
+
+    if (!courierMarkerRef.current || !courierPartsRef.current) {
+      const initialHeading =
+        typeof courierHeading === 'number' && Number.isFinite(courierHeading) ? courierHeading : null;
+      continuousHeadingRef.current = initialHeading;
+      const parts = createCourierPinElement(initialHeading, courierEtaLabel);
+      courierPartsRef.current = parts;
+      courierMarkerRef.current = new maplibregl.Marker({ element: parts.root, anchor: 'center' })
+        .setLngLat([courierPin.lng, courierPin.lat])
+        .addTo(map);
+      lastCourierPosRef.current = courierPin;
+
+      if (!onSelectPinRef.current && !didFitCourierRef.current) {
+        didFitCourierRef.current = true;
+        const pts: [number, number][] = [
+          ...routeCoordsRef.current,
+          [courierPin.lng, courierPin.lat],
+        ];
+        if (pickupPin) pts.push([pickupPin.lng, pickupPin.lat]);
+        if (dropoffPin) pts.push([dropoffPin.lng, dropoffPin.lat]);
+        fitRouteBounds(map, pts, 350);
+      }
+      return;
+    }
+
+    const parts = courierPartsRef.current;
+    parts.arrowWrap.style.transition = prefersReducedMotion()
+      ? 'none'
+      : 'transform 260ms cubic-bezier(0.23, 1, 0.32, 1)';
+    if (typeof courierHeading === 'number' && Number.isFinite(courierHeading)) {
+      const prev = continuousHeadingRef.current;
+      let nextAngle = courierHeading;
+      if (prev !== null) {
+        const delta = ((((courierHeading - prev) % 360) + 540) % 360) - 180;
+        nextAngle = prev + delta;
+      }
+      continuousHeadingRef.current = nextAngle;
+      parts.arrowWrap.style.transform = `rotate(${nextAngle}deg)`;
+    } else {
+      continuousHeadingRef.current = null;
+      parts.arrowWrap.style.transform = 'rotate(0deg)';
+    }
+    if (courierEtaLabel) {
+      parts.etaPill.textContent = courierEtaLabel;
+      parts.etaPill.style.display = 'inline-block';
+      parts.root.setAttribute('aria-label', `Live courier location, ${courierEtaLabel}`);
+    } else {
+      parts.etaPill.style.display = 'none';
+      parts.root.setAttribute('aria-label', 'Live courier location');
+    }
+
+    const startPos = lastCourierPosRef.current ?? courierPin;
+    const stopAnim = animateCoordinates(startPos, courierPin, (step) => {
+      courierMarkerRef.current?.setLngLat([step.lng, step.lat]);
+      lastCourierPosRef.current = step;
+    });
+
+    return () => {
+      stopAnim();
+    };
+  }, [courierPin?.lat, courierPin?.lng, courierHeading, courierEtaLabel]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     const focus = activeMode === 'pickup' ? pickupPin : dropoffPin;
     if (focus) {
-      map.easeTo({ center: [focus.lng, focus.lat], duration: 300 });
+      map.easeTo({ center: [focus.lng, focus.lat], duration: prefersReducedMotion() ? 0 : 300 });
     }
   }, [activeMode]);
 
+  function handleRecenter() {
+    const map = mapRef.current;
+    if (!map) return;
+    const pts: [number, number][] = [...routeCoordsRef.current];
+    if (pickupPin) pts.push([pickupPin.lng, pickupPin.lat]);
+    if (dropoffPin) pts.push([dropoffPin.lng, dropoffPin.lat]);
+    if (courierPin) pts.push([courierPin.lng, courierPin.lat]);
+    if (pts.length >= 2) {
+      fitRouteBounds(map, pts, 350);
+    } else if (pts.length === 1) {
+      map.easeTo({ center: pts[0], zoom: 16.5, duration: prefersReducedMotion() ? 0 : 350 });
+    }
+  }
+
   return (
     <div
-      className={`relative w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[#eaf3f8] ${heightClass}`}
+      className={`relative w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] ${heightClass}`}
     >
       <div ref={containerRef} aria-label="Interactive delivery map" className="h-full w-full" />
       <MapLayerToggle mapMode={mapMode} onChange={setMapMode} className={layerToggleClassName} />
+      {!onSelectPin && (pickupPin || dropoffPin || courierPin) && (
+        <MapRecenterButton onClick={handleRecenter} className={recenterClassName} />
+      )}
     </div>
   );
 }

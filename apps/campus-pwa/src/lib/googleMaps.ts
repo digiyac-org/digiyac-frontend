@@ -30,6 +30,7 @@ export interface GoogleMapsNamespace {
       fillOpacity: number;
       strokeColor: string;
       strokeWeight: number;
+      rotation?: number;
     };
     zIndex?: number;
   }) => GoogleMarkerInstance;
@@ -56,7 +57,7 @@ export interface GoogleMapsNamespace {
       ) => void,
     ) => void;
   };
-  SymbolPath: { CIRCLE: number };
+  SymbolPath: { CIRCLE: number; FORWARD_CLOSED_ARROW: number };
 }
 
 export interface GoogleMapInstance {
@@ -70,6 +71,17 @@ export interface GoogleMapInstance {
 
 export interface GoogleMarkerInstance {
   setMap: (map: GoogleMapInstance | null) => void;
+  setPosition: (pos: GoogleLatLngLiteral) => void;
+  setTitle?: (title: string) => void;
+  setIcon?: (icon: {
+    path: number;
+    scale: number;
+    fillColor: string;
+    fillOpacity: number;
+    strokeColor: string;
+    strokeWeight: number;
+    rotation?: number;
+  }) => void;
   addListener: (event: string, handler: () => void) => { remove: () => void };
 }
 
@@ -121,10 +133,17 @@ export function loadGoogleMaps(apiKey: string): Promise<GoogleMapsNamespace> {
     const existing = document.querySelector<HTMLScriptElement>('script[data-digiyac-gmaps="true"]');
     if (existing) {
       existing.addEventListener('load', () => {
-        if (window.google?.maps) resolve(window.google.maps);
-        else reject(new Error('Google Maps failed to initialize'));
+        if (window.google?.maps) {
+          resolve(window.google.maps);
+        } else {
+          loaderPromise = null;
+          reject(new Error('Google Maps failed to initialize'));
+        }
       });
-      existing.addEventListener('error', () => reject(new Error('Google Maps script failed to load')));
+      existing.addEventListener('error', () => {
+        loaderPromise = null;
+        reject(new Error('Google Maps script failed to load'));
+      });
       return;
     }
 

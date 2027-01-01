@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
@@ -115,7 +115,10 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
   const [presence, setPresence] = useState<RunnerPresenceResponse | null>(null);
   const [offers, setOffers] = useState<DispatchOfferResponse[]>([]);
   const [presenceBusy, setPresenceBusy] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState<'idle' | 'live' | 'denied' | 'unavailable'>('idle');
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const lastLocationPingAtRef = useRef(0);
+  const telemetryBackoffUntilRef = useRef(0);
 
   async function loadCourierWorkspace(silent = false) {
     if (!session) return;
@@ -197,20 +200,78 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
     };
   }, [session?.user.id, kyc?.kycStatus]);
 
-  function resolveCourierCoords(): Promise<{ lat: number; lng: number }> {
-    const campusPin = CAMPUS_LANDMARKS[0]?.coords ?? { lat: 4.9091148, lng: -1.7564459 };
+  interface CourierGpsReading {
+    lat: number;
+    lng: number;
+    headingDegrees: number | null;
+    speedMps: number | null;
+  }
+
+  interface CourierGpsResult {
+    reading: CourierGpsReading | null;
+    reason: 'unsupported' | 'denied' | 'unavailable' | null;
+  }
+
+  function sanitizeGpsPosition(coords: GeolocationCoordinates): CourierGpsReading | null {
+    if (
+      !Number.isFinite(coords.latitude) ||
+      !Number.isFinite(coords.longitude) ||
+      Math.abs(coords.latitude) > 90 ||
+      Math.abs(coords.longitude) > 180
+    ) {
+      return null;
+    }
+    const heading =
+      typeof coords.heading === 'number' &&
+      Number.isFinite(coords.heading) &&
+      coords.heading >= 0 &&
+      coords.heading <= 360
+        ? Math.round(coords.heading * 10) / 10
+        : null;
+    const speed =
+      typeof coords.speed === 'number' &&
+      Number.isFinite(coords.speed) &&
+      coords.speed >= 0 &&
+      coords.speed <= 60
+        ? Math.round(coords.speed * 100) / 100
+        : null;
+    return {
+      lat: coords.latitude,
+      lng: coords.longitude,
+      headingDegrees: heading,
+      speedMps: speed,
+    };
+  }
+
+  function resolveLiveGps(): Promise<CourierGpsResult> {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      return Promise.resolve(campusPin);
+      return Promise.resolve({ reading: null, reason: 'unsupported' });
     }
     return new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+          const sanitized = sanitizeGpsPosition(pos.coords);
+          resolve(
+            sanitized
+              ? { reading: sanitized, reason: null }
+              : { reading: null, reason: 'unavailable' },
+          );
         },
-        () => resolve(campusPin),
-        { enableHighAccuracy: true, timeout: 4000, maximumAge: 15_000 },
+        (err) => {
+          resolve({
+            reading: null,
+            reason: err.code === 1 ? 'denied' : 'unavailable',
+          });
+        },
+        { enableHighAccuracy: true, timeout: 4000, maximumAge: 10_000 },
       );
     });
+  }
+
+  async function resolveCourierCoords(): Promise<{ lat: number; lng: number }> {
+    const campusPin = CAMPUS_LANDMARKS[0]?.coords ?? { lat: 4.9091148, lng: -1.7564459 };
+    const { reading } = await resolveLiveGps();
+    return reading ? { lat: reading.lat, lng: reading.lng } : campusPin;
   }
 
   async function handleToggleOnline() {
@@ -223,9 +284,25 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
         const res = await api.dispatch.goOffline(universityId);
         setPresence(res.data);
         setOffers([]);
+        setGpsStatus('idle');
       } else {
-        const coords = await resolveCourierCoords();
-        const res = await api.dispatch.goOnline({ universityId, lat: coords.lat, lng: coords.lng });
+        const { reading, reason } = await resolveLiveGps();
+        if (!reading && hasLiveDeliveryTrips) {
+          setGpsStatus(reason === 'denied' ? 'denied' : 'unavailable');
+          setError('Enable device location access to go online and share live GPS during active deliveries.');
+          return;
+        }
+        const campusPin = CAMPUS_LANDMARKS[0]?.coords ?? { lat: 4.9091148, lng: -1.7564459 };
+        const coords = reading ?? { lat: campusPin.lat, lng: campusPin.lng, headingDegrees: null, speedMps: null };
+        const res = await api.dispatch.goOnline({
+          universityId,
+          lat: coords.lat,
+          lng: coords.lng,
+          headingDegrees: coords.headingDegrees,
+          speedMps: coords.speedMps,
+        });
+        lastLocationPingAtRef.current = Date.now();
+        setGpsStatus(reading ? 'live' : reason === 'denied' ? 'denied' : 'unavailable');
         setPresence(res.data);
         const offersRes = await api.dispatch.myOffers();
         setOffers(offersRes.data ?? []);
@@ -237,11 +314,19 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
     }
   }
 
+  const hasLiveDeliveryTrips = activeOrders.some(
+    (order) =>
+      order.status === 'ASSIGNED' ||
+      order.status === 'ARRIVED_PICKUP' ||
+      order.status === 'IN_TRANSIT',
+  );
+
   useEffect(() => {
     if (!presence?.online || !session) return;
     const universityId = session.user.universityId ?? DEFAULT_UNIVERSITY_ID;
 
     const offerInterval = window.setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
       try {
         const res = await api.dispatch.myOffers();
         setOffers(res.data ?? []);
@@ -254,13 +339,29 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
       setNowMs(Date.now());
     }, 1_000);
 
+    // Idle presence heartbeat (skipped while active telemetry loop is already refreshing presence)
     const heartbeatInterval = window.setInterval(async () => {
+      if (hasLiveDeliveryTrips) return;
+      const now = Date.now();
+      if (now < telemetryBackoffUntilRef.current || now - lastLocationPingAtRef.current < 15_000) {
+        return;
+      }
       try {
-        const coords = await resolveCourierCoords();
-        const res = await api.dispatch.heartbeat({ universityId, lat: coords.lat, lng: coords.lng });
+        const { reading } = await resolveLiveGps();
+        if (!reading) return;
+        lastLocationPingAtRef.current = Date.now();
+        const res = await api.dispatch.heartbeat({
+          universityId,
+          lat: reading.lat,
+          lng: reading.lng,
+          headingDegrees: reading.headingDegrees,
+          speedMps: reading.speedMps,
+        });
         if (res.data) setPresence(res.data);
-      } catch {
-        // ignore transient heartbeat errors
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 429) {
+          telemetryBackoffUntilRef.current = Date.now() + 20_000;
+        }
       }
     }, 45_000);
 
@@ -269,7 +370,108 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
       window.clearInterval(countdownInterval);
       window.clearInterval(heartbeatInterval);
     };
-  }, [presence?.online, session?.user.id]);
+  }, [presence?.online, session?.user.id, hasLiveDeliveryTrips]);
+
+  // Stream real GPS telemetry strictly while online with an active trip (never fabricates fallback coords)
+  useEffect(() => {
+    if (!presence?.online || !session || !hasLiveDeliveryTrips) {
+      setGpsStatus('idle');
+      return;
+    }
+    const universityId = session.user.universityId ?? DEFAULT_UNIVERSITY_ID;
+    let cancelled = false;
+    let inFlight = false;
+    let lastWatchFixAt = 0;
+    let watchId: number | null = null;
+
+    async function pushTelemetry(reading?: CourierGpsReading | null) {
+      if (cancelled || inFlight) return;
+      const now = Date.now();
+      if (now < telemetryBackoffUntilRef.current || now - lastLocationPingAtRef.current < 5_000) {
+        return;
+      }
+      inFlight = true;
+      try {
+        let sample = reading ?? null;
+        if (!sample) {
+          const result = await resolveLiveGps();
+          if (cancelled) return;
+          if (!result.reading) {
+            setGpsStatus(result.reason === 'denied' ? 'denied' : 'unavailable');
+            return;
+          }
+          sample = result.reading;
+        }
+        lastLocationPingAtRef.current = Date.now();
+        const res = await api.dispatch.telemetry({
+          universityId,
+          lat: sample.lat,
+          lng: sample.lng,
+          headingDegrees: sample.headingDegrees,
+          speedMps: sample.speedMps,
+        });
+        if (!cancelled) {
+          setGpsStatus('live');
+          if (res.data) setPresence(res.data);
+        }
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 429) {
+          telemetryBackoffUntilRef.current = Date.now() + 20_000;
+        }
+      } finally {
+        inFlight = false;
+      }
+    }
+
+    void pushTelemetry();
+
+    if (typeof navigator !== 'undefined' && navigator.geolocation?.watchPosition) {
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          lastWatchFixAt = Date.now();
+          const sanitized = sanitizeGpsPosition(pos.coords);
+          if (sanitized) {
+            void pushTelemetry(sanitized);
+          }
+        },
+        (err) => {
+          if (!cancelled) {
+            setGpsStatus(err.code === 1 ? 'denied' : 'unavailable');
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 4_000, timeout: 8_000 },
+      );
+    }
+
+    // Fallback poll only when watchPosition has not produced a recent fix (avoids concurrent GPS lock contention)
+    const fallbackInterval = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && Date.now() - lastWatchFixAt > 10_000) {
+        void pushTelemetry();
+      }
+    }, 8_000);
+
+    // Keep activeOrders synced so externally cancelled/completed trips immediately stop telemetry
+    const activeOrdersSync = window.setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const res = await api.deliveries.runnerActive();
+        if (!cancelled && res.data) {
+          setActiveOrders(res.data);
+        }
+      } catch {
+        // ignore transient sync error
+      }
+    }, 15_000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(fallbackInterval);
+      window.clearInterval(activeOrdersSync);
+      if (watchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchId);
+      }
+    };
+  }, [presence?.online, session?.user.id, hasLiveDeliveryTrips]);
 
   async function handleImageUpload(file: File | undefined, kind: 'id' | 'selfie') {
     if (!file) return;
@@ -521,7 +723,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                 className="courier-application__upload pressable flex min-h-14 cursor-pointer items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-3 text-xs font-semibold text-slate-600 transition-colors hover:bg-white"
               >
                 <span>Choose Ghana Card / ID photo from device</span>
-                <span className="courier-application__upload-action rounded-full bg-[#7356ed] px-3 py-1 text-[11px] font-bold text-[#0b2230]">
+                <span className="courier-application__upload-action rounded-full bg-[#7356ed] px-3 py-1 text-[11px] font-bold text-white">
                   Upload
                 </span>
               </label>
@@ -577,7 +779,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                 className="courier-application__upload pressable flex min-h-14 cursor-pointer items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-3 text-xs font-semibold text-slate-600 transition-colors hover:bg-white"
               >
                 <span>Take or choose a live selfie</span>
-                <span className="courier-application__upload-action rounded-full bg-[#7356ed] px-3 py-1 text-[11px] font-bold text-[#0b2230]">
+                <span className="courier-application__upload-action rounded-full bg-[#7356ed] px-3 py-1 text-[11px] font-bold text-white">
                   Upload
                 </span>
               </label>
@@ -648,14 +850,14 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                 setTransportMode(kyc.transportMode);
                 setResubmitting(true);
               }}
-              className="pressable inline-flex min-h-10 items-center rounded-full bg-[#7356ed] px-5 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
+              className="pressable inline-flex min-h-10 items-center rounded-full bg-[#7356ed] px-5 text-xs font-bold text-white hover:bg-[#5d43df]"
             >
               Edit &amp; resubmit KYC
             </button>
           ) : (
             <Link
               to="/send"
-              className="pressable inline-flex min-h-10 items-center rounded-full bg-[#7356ed] px-5 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
+              className="pressable inline-flex min-h-10 items-center rounded-full bg-[#7356ed] px-5 text-xs font-bold text-white hover:bg-[#5d43df]"
             >
               Send a package
             </Link>
@@ -875,13 +1077,39 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                   onClick={() => void handleToggleOnline()}
                   className={`pressable shrink-0 min-h-10 rounded-full px-4 py-2 text-xs font-bold disabled:opacity-50 ${
                     presence?.online
-                      ? 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-slate-100'
-                      : 'bg-[#7356ed] text-[#0b2230] hover:bg-[#5d43df]'
+                      ? 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-2)]'
+                      : 'bg-[#7356ed] text-white hover:bg-[#5d43df]'
                   }`}
                 >
                   {presenceBusy ? 'Updating...' : presence?.online ? 'Go offline' : 'Go online'}
                 </button>
               </div>
+
+              {presence?.online && hasLiveDeliveryTrips && (
+                <div
+                  className={`flex items-center gap-2 rounded-xl px-3 py-2 text-[11px] font-semibold ${
+                    gpsStatus === 'denied' || gpsStatus === 'unavailable'
+                      ? 'bg-[var(--warn-tint)] text-[var(--warn)]'
+                      : 'bg-[var(--ok-tint)] text-[var(--ok)]'
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      gpsStatus === 'denied' || gpsStatus === 'unavailable'
+                        ? 'bg-[var(--warn)]'
+                        : 'bg-[var(--ok)]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {gpsStatus === 'denied'
+                      ? 'Location permission denied. Enable GPS to share live tracking.'
+                      : gpsStatus === 'unavailable'
+                        ? 'Waiting for a valid GPS fix on this device.'
+                        : 'Live GPS telemetry active for your in-progress delivery'}
+                  </span>
+                </div>
+              )}
 
               {presence?.online && presence.cashBlocked && (
                 <div className="rounded-xl bg-[var(--warn-tint)] px-3 py-2 text-[11px] font-medium text-[var(--warn)]">
@@ -967,7 +1195,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                       setClaimOrderId('');
                     })
                   }
-                  className="pressable min-h-10 rounded-full bg-[#7356ed] px-5 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df] disabled:opacity-50"
+                  className="pressable min-h-10 rounded-full bg-[#7356ed] px-5 py-2 text-xs font-bold text-white hover:bg-[#5d43df] disabled:opacity-50"
                 >
                   Claim delivery
                 </button>
@@ -1092,7 +1320,7 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
                               api.deliveries.complete(order.id, { deliveryOtp: otpByOrder[order.id] ?? '' }),
                             )
                           }
-                          className="pressable min-h-10 rounded-full bg-[#7356ed] px-5 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
+                          className="pressable min-h-10 rounded-full bg-[#7356ed] px-5 py-2 text-xs font-bold text-white hover:bg-[#5d43df]"
                         >
                           Verify OTP
                         </button>

@@ -202,13 +202,31 @@ a,
   .sheet-enter,
   .dash-enter,
   .dispatch-radar-ring,
-  .dispatch-scan-bar {
+  .dispatch-scan-bar,
+  .courier-pin-halo {
     animation: none;
     transition: opacity 150ms ease;
   }
 
   .pressable:active:not(:disabled) {
     transform: none;
+  }
+}
+
+.courier-pin-halo {
+  animation: courierPinPulse 2.2s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes courierPinPulse {
+  0% {
+    opacity: 0.48;
+    transform: scale(0.85);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(2.15);
   }
 }
 
