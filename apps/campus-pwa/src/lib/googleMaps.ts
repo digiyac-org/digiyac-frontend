@@ -22,6 +22,7 @@ export interface GoogleMapsNamespace {
     position: GoogleLatLngLiteral;
     map: GoogleMapInstance;
     title?: string;
+    draggable?: boolean;
     label?: { text: string; color: string; fontWeight?: string; fontSize?: string };
     icon?: {
       path: number;
@@ -62,6 +63,7 @@ export interface GoogleMapsNamespace {
 
 export interface GoogleMapInstance {
   setMapTypeId: (type: 'roadmap' | 'hybrid') => void;
+  setCenter: (pos: GoogleLatLngLiteral) => void;
   panTo: (pos: GoogleLatLngLiteral) => void;
   fitBounds: (bounds: GoogleLatLngBoundsInstance, padding?: number | { top: number; right: number; bottom: number; left: number }) => void;
   getZoom: () => number | undefined;
@@ -82,7 +84,10 @@ export interface GoogleMarkerInstance {
     strokeWeight: number;
     rotation?: number;
   }) => void;
-  addListener: (event: string, handler: () => void) => { remove: () => void };
+  addListener: (
+    event: string,
+    handler: (e?: { latLng?: { lat: () => number; lng: () => number } }) => void,
+  ) => { remove: () => void };
 }
 
 export interface GooglePolylineInstance {

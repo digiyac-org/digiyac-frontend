@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  CAMPUS_LANDMARKS,
+  GHANA_POPULAR_PLACES,
   distanceMeters,
   estimateDeliveryFeeMinor,
   formatMinorCurrency,
@@ -29,7 +29,7 @@ const WORKFLOW_STEPS = [
   {
     number: '01',
     title: 'Pin pickup and drop-off',
-    body: 'Choose your pickup and drop-off points anywhere in Takoradi to lock in your fair distance fare.',
+    body: 'Search any street, landmark, or area across Ghana to lock in your fair distance fare.',
   },
   {
     number: '02',
@@ -47,14 +47,14 @@ export function HomePage() {
   const session = useSession();
   const navigate = useNavigate();
   const [pickup, setPickup] = useState<SelectedLocation>({
-    id: CAMPUS_LANDMARKS[1].id,
-    name: CAMPUS_LANDMARKS[1].name,
-    coords: CAMPUS_LANDMARKS[1].coords,
+    id: GHANA_POPULAR_PLACES[0].id,
+    name: GHANA_POPULAR_PLACES[0].name,
+    coords: GHANA_POPULAR_PLACES[0].coords,
   });
   const [dropoff, setDropoff] = useState<SelectedLocation>({
-    id: CAMPUS_LANDMARKS[2].id,
-    name: CAMPUS_LANDMARKS[2].name,
-    coords: CAMPUS_LANDMARKS[2].coords,
+    id: GHANA_POPULAR_PLACES[1].id,
+    name: GHANA_POPULAR_PLACES[1].name,
+    coords: GHANA_POPULAR_PLACES[1].coords,
   });
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('ESCROW');
   const [activeStep, setActiveStep] = useState<0 | 1 | 2>(0);
@@ -83,7 +83,7 @@ export function HomePage() {
             </h1>
 
             <p className="mt-4 max-w-[36ch] text-base leading-relaxed text-slate-600">
-              Keys, documents, or parcels across Takoradi, Ghana by verified local couriers.
+              Keys, documents, or parcels delivered anywhere across Ghana by verified local couriers.
             </p>
 
             {/* Tight Route Composer with Live Search & GPS */}
@@ -97,18 +97,20 @@ export function HomePage() {
                 label="Pickup location"
                 value={pickup}
                 onChange={setPickup}
+                biasCoords={pickup.coords}
                 markerShape="circle"
                 variant="boxed"
-                placeholder="Pickup hall or Takoradi address"
+                placeholder="Search pickup street, area, or landmark"
               />
 
               <LocationSearchInput
                 label="Drop-off location"
                 value={dropoff}
                 onChange={setDropoff}
+                biasCoords={pickup.coords}
                 markerShape="square"
                 variant="boxed"
-                placeholder="Drop-off hall or Takoradi address"
+                placeholder="Search drop-off street, area, or landmark"
               />
             </div>
 
@@ -151,7 +153,7 @@ export function HomePage() {
                   dropoffCoords: dropoff.coords,
                   paymentMode,
                 }}
-                className="pressable inline-flex min-h-12 items-center justify-center rounded-full bg-[#7356ed] px-7 text-sm font-bold text-[#0b2230] tabular-nums hover:bg-[#5d43df]"
+                className="pressable inline-flex min-h-12 items-center justify-center rounded-full bg-[#7356ed] px-7 text-sm font-bold text-white tabular-nums hover:bg-[#5d43df]"
               >
                 See fee · {formatMinorCurrency(feeMinor, 'GHS')}
               </Link>
@@ -263,11 +265,11 @@ export function HomePage() {
 
           {/* Live Interactive Order Card Stage */}
           <div className="lg:col-span-7">
-            <div className="rounded-2xl bg-[#f8f7fc] p-5 sm:p-10">
+            <div className="rounded-2xl bg-[var(--surface)] p-5 sm:p-10">
               <div className="rounded-2xl border border-slate-200/90 bg-white p-6 sm:p-7">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                   <div>
-                    <div className="text-xs font-semibold text-slate-500">Sample TTU Dispatch</div>
+                    <div className="text-xs font-semibold text-slate-500">Live Dispatch Preview</div>
                     <div className="mt-0.5 font-display text-base font-extrabold text-[#0b2230] tabular-nums">
                       DGY-849201
                     </div>
@@ -296,7 +298,8 @@ export function HomePage() {
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-5">
                     <div>
                       <div className="text-xs font-medium text-slate-500">
-                        {paymentMode === 'ESCROW' ? 'Escrow locked fee' : 'Pay on delivery fee'} · {meters}m
+                        {paymentMode === 'ESCROW' ? 'Escrow locked fee' : 'Pay on delivery fee'} ·{' '}
+                        {meters < 1000 ? `${meters}m` : `${(meters / 1000).toFixed(1)} km`}
                       </div>
                       <div className="mt-0.5 font-display text-2xl font-extrabold text-[#0b2230] tabular-nums">
                         {formatMinorCurrency(feeMinor, 'GHS')}
@@ -304,8 +307,16 @@ export function HomePage() {
                     </div>
                     <Link
                       to="/send"
-                      state={{ pickupId: pickup.id, dropoffId: dropoff.id, paymentMode }}
-                      className="pressable inline-flex min-h-10 items-center rounded-full bg-[#7356ed] px-5 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
+                      state={{
+                        pickupId: pickup.id,
+                        pickupLabel: pickup.name,
+                        pickupCoords: pickup.coords,
+                        dropoffId: dropoff.id,
+                        dropoffLabel: dropoff.name,
+                        dropoffCoords: dropoff.coords,
+                        paymentMode,
+                      }}
+                      className="pressable inline-flex min-h-10 items-center rounded-full bg-[#7356ed] px-5 text-xs font-bold text-white hover:bg-[#5d43df]"
                     >
                       Dispatch this route
                     </Link>
@@ -362,16 +373,16 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Band 4a: Live TTU Map + Quick Track */}
+      {/* Band 4a: Live Ghana Map + Quick Track */}
       <section id="campus-radar" className="mx-auto max-w-6xl border-t border-slate-100 px-5 py-20 sm:px-8 sm:py-28">
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-16">
           <div className="space-y-6 lg:col-span-5">
             <div className="space-y-3">
               <h2 className="font-display text-2xl font-extrabold leading-tight tracking-[-0.025em] text-[#0b2230] sm:text-3xl">
-                Live in Takoradi, Ghana
+                Live across Ghana
               </h2>
               <p className="max-w-[38ch] text-sm leading-relaxed text-slate-600 sm:text-base">
-                Send parcels across Takoradi with live GPS tracking and fair tapered fares. Expanding next to Cape Coast, Kumasi, and Accra.
+                Search any street, estate, or landmark across Accra, Takoradi, Kumasi, Cape Coast, Tema, and Tamale with live GPS tracking and fair tapered fares.
               </p>
             </div>
 
@@ -388,7 +399,7 @@ export function HomePage() {
               />
               <button
                 type="submit"
-                className="pressable shrink-0 rounded-lg bg-[#7356ed] px-4 py-2 text-xs font-bold text-[#0b2230] hover:bg-[#5d43df]"
+                className="pressable shrink-0 rounded-lg bg-[#7356ed] px-4 py-2 text-xs font-bold text-white hover:bg-[#5d43df]"
               >
                 Track
               </button>
@@ -402,7 +413,7 @@ export function HomePage() {
               dropoffPin={dropoff.coords}
               pickupLabel={pickup.name}
               dropoffLabel={dropoff.name}
-              landmarks={CAMPUS_LANDMARKS}
+              landmarks={GHANA_POPULAR_PLACES}
               heightClass="h-80 sm:h-[420px]"
             />
             <div className="pointer-events-none absolute top-4 left-4 z-10 rounded-xl border border-slate-200/90 bg-white/95 px-4 py-2.5 text-xs font-bold text-[#0b2230] tabular-nums backdrop-blur-sm">
@@ -427,7 +438,7 @@ export function HomePage() {
           <div className="flex flex-wrap items-center gap-3">
             <Link
               to={session ? '/runner' : '/signup?intent=courier'}
-              className="pressable inline-flex min-h-11 items-center rounded-full bg-[#7356ed] px-6 text-sm font-bold text-[#0b2230] hover:bg-[#5d43df]"
+              className="pressable inline-flex min-h-11 items-center rounded-full bg-[#7356ed] px-6 text-sm font-bold text-white hover:bg-[#5d43df]"
             >
               Apply as courier
             </Link>

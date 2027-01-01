@@ -5,6 +5,7 @@ import {
   BASE_DELIVERY_FEE_MINOR,
   CAMPUS_LANDMARKS,
   DEFAULT_UNIVERSITY_ID,
+  GHANA_POPULAR_PLACES,
   distanceMeters,
   estimateDeliveryFeeMinor,
   formatMinorCurrency,
@@ -43,18 +44,50 @@ const PACKAGE_PRESETS = [
   'Electronics',
 ];
 
+const ALL_CURATED_PLACES = [...GHANA_POPULAR_PLACES, ...CAMPUS_LANDMARKS];
+
+function formatRouteDistance(meters: number): string {
+  if (meters < 1000) {
+    const walkMinutes = Math.max(2, Math.round(meters / 75));
+    return `${meters}m · ~${walkMinutes} min walk`;
+  }
+  const km = (meters / 1000).toFixed(1);
+  const rideMinutes = Math.max(5, Math.round(meters / 350));
+  if (rideMinutes >= 60) {
+    const hrs = Math.floor(rideMinutes / 60);
+    const rem = rideMinutes % 60;
+    return `${km} km · ~${hrs}h ${rem}m`;
+  }
+  return `${km} km · ~${rideMinutes} min ride`;
+}
+
 export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
   const session = useSession();
   const location = useLocation();
   const prefill = (location.state as RoutePrefillState | null) ?? null;
-  const initialPickup = CAMPUS_LANDMARKS.find((l) => l.id === prefill?.pickupId) ?? CAMPUS_LANDMARKS[1];
-  const initialDropoff = CAMPUS_LANDMARKS.find((l) => l.id === prefill?.dropoffId) ?? CAMPUS_LANDMARKS[2];
+  const initialPickup =
+    ALL_CURATED_PLACES.find((l) => l.id === prefill?.pickupId) ?? GHANA_POPULAR_PLACES[0];
+  const initialDropoff =
+    ALL_CURATED_PLACES.find((l) => l.id === prefill?.dropoffId) ?? GHANA_POPULAR_PLACES[1];
 
   const [activePinMode, setActivePinMode] = useState<'pickup' | 'dropoff'>('dropoff');
   const [pickupPin, setPickupPin] = useState<Coordinates>(prefill?.pickupCoords ?? initialPickup.coords);
   const [dropoffPin, setDropoffPin] = useState<Coordinates>(prefill?.dropoffCoords ?? initialDropoff.coords);
   const [pickupLabel, setPickupLabel] = useState(prefill?.pickupLabel ?? initialPickup.name);
   const [dropoffLabel, setDropoffLabel] = useState(prefill?.dropoffLabel ?? initialDropoff.name);
+  const [mapFocus, setMapFocus] = useState<{ coords: Coordinates; seq: number } | null>(null);
+  const [resolvingPins, setResolvingPins] = useState<{ pickup: boolean; dropoff: boolean }>({
+    pickup: false,
+    dropoff: false,
+  });
+  const [gpsBusy, setGpsBusy] = useState(false);
+  const reverseSeqRef = useRef({ pickup: 0, dropoff: 0 });
+  const reverseAbortRef = useRef<{ pickup: AbortController | null; dropoff: AbortController | null }>({
+    pickup: null,
+    dropoff: null,
+  });
+  const gpsSeqRef = useRef(0);
+  const mountedRef = useRef(true);
   const [receiverName, setReceiverName] = useState(prefill?.receiverName ?? '');
   const [receiverPhone, setReceiverPhone] = useState(prefill?.receiverPhone ?? '');
   const [packageDescription, setPackageDescription] = useState(prefill?.presetDescription ?? '');
@@ -129,21 +162,101 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
     };
   }, [liveOrderId, liveOrderStatus]);
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      gpsSeqRef.current += 1;
+      reverseAbortRef.current.pickup?.abort();
+      reverseAbortRef.current.dropoff?.abort();
+    };
+  }, []);
+
+  const isResolvingAnyPin = resolvingPins.pickup || resolvingPins.dropoff;
   const meters = Math.round(distanceMeters(pickupPin, dropoffPin));
-  const walkMinutes = Math.max(2, Math.round(meters / 75));
+  const routeDistanceLabel = formatRouteDistance(meters);
   const estimatedFeeMinor = estimateDeliveryFeeMinor(pickupPin, dropoffPin);
   const baseFeeMinor = BASE_DELIVERY_FEE_MINOR;
   const distanceFeeMinor = Math.max(0, estimatedFeeMinor - baseFeeMinor);
 
-  function handleMapSelect(coords: Coordinates) {
-    if (activePinMode === 'pickup') {
+  function focusMapAt(coords: Coordinates) {
+    setMapFocus((prev) => ({ coords, seq: (prev?.seq ?? 0) + 1 }));
+  }
+
+  function cancelPendingGps() {
+    gpsSeqRef.current += 1;
+    if (mountedRef.current) {
+      setGpsBusy(false);
+    }
+  }
+
+  function cancelReverseGeocode(target: 'pickup' | 'dropoff') {
+    reverseAbortRef.current[target]?.abort();
+    reverseAbortRef.current[target] = null;
+    reverseSeqRef.current[target] += 1;
+    if (mountedRef.current) {
+      setResolvingPins((prev) => (prev[target] ? { ...prev, [target]: false } : prev));
+    }
+  }
+
+  function resolvePinAddress(target: 'pickup' | 'dropoff', coords: Coordinates, fallbackLabel: string) {
+    reverseAbortRef.current[target]?.abort();
+    const controller = new AbortController();
+    reverseAbortRef.current[target] = controller;
+    const seq = ++reverseSeqRef.current[target];
+    setResolvingPins((prev) => ({ ...prev, [target]: true }));
+    // Set clean fallback label (never placeholder loading copy) so order payload can never persist spinner text.
+    if (target === 'pickup') {
+      setPickupLabel(fallbackLabel);
+    } else {
+      setDropoffLabel(fallbackLabel);
+    }
+
+    void api.geo
+      .reverseGeocode(coords, controller.signal)
+      .then((res) => {
+        if (!mountedRef.current || controller.signal.aborted || seq !== reverseSeqRef.current[target]) return;
+        const resolved = res.data?.name?.trim();
+        const nextLabel =
+          resolved && resolved.toLowerCase() !== 'pinned location' ? resolved : fallbackLabel;
+        if (target === 'pickup') {
+          setPickupLabel(nextLabel);
+        } else {
+          setDropoffLabel(nextLabel);
+        }
+      })
+      .catch(() => {
+        if (!mountedRef.current || controller.signal.aborted || seq !== reverseSeqRef.current[target]) return;
+        if (target === 'pickup') {
+          setPickupLabel(fallbackLabel);
+        } else {
+          setDropoffLabel(fallbackLabel);
+        }
+      })
+      .finally(() => {
+        if (mountedRef.current && seq === reverseSeqRef.current[target]) {
+          setResolvingPins((prev) => ({ ...prev, [target]: false }));
+        }
+      });
+  }
+
+  function handleMapSelect(coords: Coordinates, explicitTarget?: 'pickup' | 'dropoff') {
+    cancelPendingGps();
+    const target = explicitTarget ?? activePinMode;
+    if (explicitTarget) {
+      setActivePinMode(explicitTarget);
+    }
+    if (target === 'pickup') {
       setPickupPin(coords);
     } else {
       setDropoffPin(coords);
     }
+    resolvePinAddress(target, coords, target === 'pickup' ? 'Pinned pickup' : 'Pinned drop-off');
   }
 
   function handleLandmarkTap(name: string, coords: Coordinates) {
+    cancelPendingGps();
+    cancelReverseGeocode(activePinMode);
     if (activePinMode === 'pickup') {
       setPickupLabel(name);
       setPickupPin(coords);
@@ -151,6 +264,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
       setDropoffLabel(name);
       setDropoffPin(coords);
     }
+    focusMapAt(coords);
   }
 
   function handleUseMyLocation() {
@@ -158,23 +272,35 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
       setError('Location services are unavailable on this browser.');
       return;
     }
+    const seq = ++gpsSeqRef.current;
+    setGpsBusy(true);
+    setError(null);
+    const target = activePinMode;
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (!mountedRef.current || seq !== gpsSeqRef.current) return;
+        setGpsBusy(false);
         const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        if (activePinMode === 'pickup') {
+        if (target === 'pickup') {
           setPickupPin(coords);
         } else {
           setDropoffPin(coords);
         }
+        focusMapAt(coords);
+        resolvePinAddress(target, coords, 'My live location');
       },
-      () => setError('Could not read GPS location. Tap the map to place a pin.'),
-      { enableHighAccuracy: true, timeout: 6000 },
+      () => {
+        if (!mountedRef.current || seq !== gpsSeqRef.current) return;
+        setGpsBusy(false);
+        setError('Could not read GPS location. Search any place in Ghana or tap the map to place a pin.');
+      },
+      { enableHighAccuracy: true, timeout: 8000 },
     );
   }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || isResolvingAnyPin || gpsBusy) return;
     setError(null);
 
     if (!session) {
@@ -707,10 +833,10 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-extrabold text-[var(--ink)] sm:text-3xl">
-            Dispatch a local courier
+            Send a parcel anywhere in Ghana
           </h1>
           <p className="mt-1 text-sm text-[var(--ink-muted)]">
-            Pin pickup and drop-off, then lock your fee with 4-digit OTP protection.
+            Search any street or landmark, or drag pins A &amp; B on the map to lock your fee with 4-digit OTP protection.
           </p>
         </div>
       </div>
@@ -723,7 +849,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                 type="button"
                 onClick={() => setActivePinMode('pickup')}
                 className={`pressable min-h-9 rounded-full py-1.5 text-xs font-bold ${
-                  activePinMode === 'pickup' ? 'bg-[#7356ed] text-[#0b2230]' : 'text-slate-600'
+                  activePinMode === 'pickup' ? 'bg-[#7356ed] text-white' : 'text-[var(--ink-muted)]'
                 }`}
               >
                 Pin A: Pickup
@@ -732,7 +858,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                 type="button"
                 onClick={() => setActivePinMode('dropoff')}
                 className={`pressable min-h-9 rounded-full py-1.5 text-xs font-bold ${
-                  activePinMode === 'dropoff' ? 'bg-[#7356ed] text-[#0b2230]' : 'text-slate-600'
+                  activePinMode === 'dropoff' ? 'bg-[#7356ed] text-white' : 'text-[var(--ink-muted)]'
                 }`}
               >
                 Pin B: Drop-off
@@ -740,10 +866,11 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
             </div>
             <button
               type="button"
+              disabled={gpsBusy}
               onClick={handleUseMyLocation}
-              className="pressable hover-surface min-h-10 rounded-full bg-[var(--surface)] px-4 py-2 text-xs font-bold text-[var(--ink)]"
+              className="pressable hover-surface min-h-10 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-xs font-bold text-[var(--ink)] disabled:opacity-60"
             >
-              Use GPS
+              {gpsBusy ? 'Locating...' : 'Use GPS'}
             </button>
           </div>
 
@@ -753,21 +880,34 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
             dropoffPin={dropoffPin}
             pickupLabel={pickupLabel}
             dropoffLabel={dropoffLabel}
-            landmarks={CAMPUS_LANDMARKS}
+            landmarks={GHANA_POPULAR_PLACES}
             activeMode={activePinMode}
+            focusRequest={mapFocus}
             onSelectPin={handleMapSelect}
             heightClass="h-56 sm:h-72 lg:h-[500px]"
           />
 
+          <div className="flex items-center justify-between gap-2 text-xs text-[var(--ink-muted)]" role="status" aria-live="polite">
+            <span>
+              {resolvingPins.pickup && resolvingPins.dropoff
+                ? 'Finding street names for pins A & B...'
+                : resolvingPins.pickup
+                  ? 'Finding street name for Pin A...'
+                  : resolvingPins.dropoff
+                    ? 'Finding street name for Pin B...'
+                    : 'Tap anywhere on the map or drag pins A & B to adjust.'}
+            </span>
+          </div>
+
           <div className="chip-scroll flex gap-1.5 overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible">
-            {CAMPUS_LANDMARKS.map((lm) => (
+            {GHANA_POPULAR_PLACES.map((lm) => (
               <button
                 key={lm.id}
                 type="button"
                 onClick={() => handleLandmarkTap(lm.name, lm.coords)}
                 className="pressable hover-surface shrink-0 snap-start rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)]"
               >
-                {lm.name}
+                {lm.name} · {lm.zone}
               </button>
             ))}
           </div>
@@ -780,36 +920,44 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
           <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
             <h2 className="font-display text-base font-bold text-[var(--ink)]">Route &amp; Package</h2>
             <span className="text-xs font-semibold text-[var(--ink-muted)] tabular-nums">
-              {meters}m · ~{walkMinutes} min walk
+              {routeDistanceLabel}
             </span>
           </div>
 
           <div className="relative space-y-2.5">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute top-6 bottom-6 left-[21px] z-10 w-px bg-slate-200"
+              className="pointer-events-none absolute top-6 bottom-6 left-[21px] z-10 w-px bg-[var(--border)]"
             />
             <LocationSearchInput
               label="Pickup location"
               value={{ name: pickupLabel, coords: pickupPin }}
+              biasCoords={pickupPin}
               onChange={(loc) => {
+                cancelPendingGps();
+                cancelReverseGeocode('pickup');
                 setPickupLabel(loc.name);
                 setPickupPin(loc.coords);
+                focusMapAt(loc.coords);
               }}
               markerShape="circle"
               variant="boxed"
-              placeholder="Search pickup hall or Takoradi address"
+              placeholder="Search any pickup street, landmark, or area in Ghana"
             />
             <LocationSearchInput
               label="Drop-off location"
               value={{ name: dropoffLabel, coords: dropoffPin }}
+              biasCoords={pickupPin}
               onChange={(loc) => {
+                cancelPendingGps();
+                cancelReverseGeocode('dropoff');
                 setDropoffLabel(loc.name);
                 setDropoffPin(loc.coords);
+                focusMapAt(loc.coords);
               }}
               markerShape="square"
               variant="boxed"
-              placeholder="Search neighborhood, landmark, or Takoradi address"
+              placeholder="Search any drop-off street, landmark, or area in Ghana"
             />
           </div>
 
@@ -821,7 +969,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                 value={receiverName}
                 onChange={(e) => setReceiverName(e.target.value)}
                 placeholder="Ama"
-                className="w-full rounded-xl border border-[var(--border)] bg-white px-3.5 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--ink)]"
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-[var(--ink)] outline-none focus:border-[#7356ed]"
               />
             </div>
             <div>
@@ -832,7 +980,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                 value={receiverPhone}
                 onChange={(e) => setReceiverPhone(e.target.value)}
                 placeholder="+233241234567"
-                className="w-full rounded-xl border border-[var(--border)] bg-white px-3.5 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--ink)]"
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-[var(--ink)] outline-none focus:border-[#7356ed]"
               />
             </div>
           </div>
@@ -847,8 +995,8 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
                   onClick={() => setPackageDescription(preset)}
                   className={`pressable rounded-full px-3 py-1 text-xs font-semibold ${
                     packageDescription === preset
-                      ? 'bg-[#7356ed] text-[#0b2230]'
-                      : 'bg-white text-slate-600 hover:bg-slate-100'
+                      ? 'bg-[#7356ed] text-white'
+                      : 'bg-[var(--bg)] text-[var(--ink-muted)] hover:bg-[var(--surface-2)]'
                   }`}
                 >
                   {preset}
@@ -860,7 +1008,7 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
               value={packageDescription}
               onChange={(e) => setPackageDescription(e.target.value)}
               placeholder="Keys, charger, documents, or parcel details"
-              className="w-full rounded-xl border border-[var(--border)] bg-white px-3.5 py-2.5 text-[var(--ink)] outline-none focus:border-[var(--ink)]"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-[var(--ink)] outline-none focus:border-[#7356ed]"
             />
           </div>
 
@@ -870,12 +1018,16 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
               onClick={() => setPaymentMode('ESCROW')}
               className={`pressable rounded-xl border p-3 text-left ${
                 paymentMode === 'ESCROW'
-                  ? 'border-[#7356ed] bg-[#7356ed] text-[#0b2230]'
-                  : 'border-slate-200 bg-white text-[#0b2230]'
+                  ? 'border-[#7356ed] bg-[#7356ed] text-white'
+                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--ink)]'
               }`}
             >
               <div className="text-xs font-bold">Escrow Fee</div>
-              <div className="mt-0.5 text-xs text-slate-700">
+              <div
+                className={`mt-0.5 text-xs ${
+                  paymentMode === 'ESCROW' ? 'text-white' : 'text-[var(--ink-muted)]'
+                }`}
+              >
                 Released via 4-digit OTP
               </div>
             </button>
@@ -884,31 +1036,35 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
               onClick={() => setPaymentMode('PAY_ON_DELIVERY')}
               className={`pressable rounded-xl border p-3 text-left ${
                 paymentMode === 'PAY_ON_DELIVERY'
-                  ? 'border-[#7356ed] bg-[#7356ed] text-[#0b2230]'
-                  : 'border-slate-200 bg-white text-[#0b2230]'
+                  ? 'border-[#7356ed] bg-[#7356ed] text-white'
+                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--ink)]'
               }`}
             >
               <div className="text-xs font-bold">Pay on Delivery</div>
-              <div className="mt-0.5 text-xs text-slate-700">
-                Cash or transfer at gate
+              <div
+                className={`mt-0.5 text-xs ${
+                  paymentMode === 'PAY_ON_DELIVERY' ? 'text-white' : 'text-[var(--ink-muted)]'
+                }`}
+              >
+                Cash or transfer at handoff
               </div>
             </button>
           </div>
 
-          <div className="space-y-1.5 rounded-xl bg-white p-3 text-xs text-slate-600">
+          <div className="space-y-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-xs text-[var(--ink-muted)]">
             <div className="flex justify-between">
               <span>Base delivery fee</span>
-              <span className="font-semibold text-[#0b2230] tabular-nums">
+              <span className="font-semibold text-[var(--ink)] tabular-nums">
                 {formatMinorCurrency(baseFeeMinor, 'GHS')}
               </span>
             </div>
             <div className="flex justify-between">
-              <span>Distance ({meters}m)</span>
-              <span className="font-semibold text-[#0b2230] tabular-nums">
+              <span>Distance ({meters < 1000 ? `${meters}m` : `${(meters / 1000).toFixed(1)} km`})</span>
+              <span className="font-semibold text-[var(--ink)] tabular-nums">
                 {distanceFeeMinor > 0 ? `+${formatMinorCurrency(distanceFeeMinor, 'GHS')}` : 'Included'}
               </span>
             </div>
-            <div className="flex justify-between border-t border-slate-200 pt-1.5 font-bold text-[#0b2230]">
+            <div className="flex justify-between border-t border-[var(--border)] pt-1.5 font-bold text-[var(--ink)]">
               <span>Total delivery fee</span>
               <span className="tabular-nums">{formatMinorCurrency(estimatedFeeMinor, 'GHS')}</span>
             </div>
@@ -941,14 +1097,16 @@ export function SendPackagePage({ onRequireAuth }: SendPackagePageProps) {
 
           <button
             type="submit"
-            disabled={submitting}
-            className="pressable min-h-12 w-full rounded-full bg-[#6b4ce6] px-6 py-3 text-sm font-bold text-white tabular-nums hover:bg-[#5638d1] disabled:opacity-60"
+            disabled={submitting || isResolvingAnyPin || gpsBusy}
+            className="pressable min-h-12 w-full rounded-full bg-[#7356ed] px-6 py-3 text-sm font-bold text-white tabular-nums hover:bg-[#5d43df] disabled:opacity-60"
           >
             {submitting
               ? 'Creating delivery...'
-              : session
-                ? `Send package · ${formatMinorCurrency(estimatedFeeMinor, 'GHS')}`
-                : `Sign in to send · ${formatMinorCurrency(estimatedFeeMinor, 'GHS')}`}
+              : isResolvingAnyPin || gpsBusy
+                ? 'Finding address...'
+                : session
+                  ? `Send package · ${formatMinorCurrency(estimatedFeeMinor, 'GHS')}`
+                  : `Sign in to send · ${formatMinorCurrency(estimatedFeeMinor, 'GHS')}`}
           </button>
         </form>
       </div>

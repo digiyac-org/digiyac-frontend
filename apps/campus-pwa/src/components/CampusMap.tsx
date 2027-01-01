@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
-import type { CampusLandmarkPreset, Coordinates } from '@digiyac/shared';
+import { distanceMeters, type CampusLandmarkPreset, type Coordinates } from '@digiyac/shared';
 import {
   loadGoogleMaps,
   subscribeGoogleMapsAuthFailure,
@@ -22,7 +22,8 @@ interface CampusMapProps {
   dropoffLabel?: string;
   landmarks?: CampusLandmarkPreset[];
   activeMode?: 'pickup' | 'dropoff';
-  onSelectPin?: (coords: Coordinates) => void;
+  focusRequest?: { coords: Coordinates; seq: number } | null;
+  onSelectPin?: (coords: Coordinates, target?: 'pickup' | 'dropoff') => void;
   heightClass?: string;
   layerToggleClassName?: string;
   recenterClassName?: string;
@@ -156,24 +157,31 @@ function GoogleCampusMap({
   dropoffLabel,
   landmarks,
   activeMode = 'dropoff',
+  focusRequest,
   onSelectPin,
   heightClass = 'h-64',
   layerToggleClassName = 'bottom-3 left-3',
-  recenterClassName = 'right-3 bottom-8',
+  recenterClassName = 'right-3 bottom-10',
   onFallback,
 }: CampusMapProps & { onFallback: () => void }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const gmapsRef = useRef<GoogleMapsNamespace | null>(null);
   const mapRef = useRef<GoogleMapInstance | null>(null);
+  const mapClickListenerRef = useRef<{ remove: () => void } | null>(null);
   const pickupMarkerRef = useRef<GoogleMarkerInstance | null>(null);
+  const pickupDragListenerRef = useRef<{ remove: () => void } | null>(null);
   const dropoffMarkerRef = useRef<GoogleMarkerInstance | null>(null);
+  const dropoffDragListenerRef = useRef<{ remove: () => void } | null>(null);
   const courierMarkerRef = useRef<GoogleMarkerInstance | null>(null);
   const lastCourierPosRef = useRef<Coordinates | null>(null);
   const didFitCourierRef = useRef(false);
+  const didInitialFitRef = useRef(false);
+  const didReceiveFocusRef = useRef(false);
   const zoomCapTimerRef = useRef<number | null>(null);
   const courierActiveRef = useRef(Boolean(courierPin));
   courierActiveRef.current = Boolean(courierPin);
   const landmarkMarkersRef = useRef<GoogleMarkerInstance[]>([]);
+  const landmarkListenersRef = useRef<Array<{ remove: () => void }>>([]);
   const routeCasingRef = useRef<GooglePolylineInstance | null>(null);
   const routeLineRef = useRef<GooglePolylineInstance | null>(null);
   const infoWindowRef = useRef<GoogleInfoWindowInstance | null>(null);
@@ -225,7 +233,7 @@ function GoogleCampusMap({
           zIndex: 2,
         });
 
-        map.addListener('click', (event) => {
+        mapClickListenerRef.current = map.addListener('click', (event) => {
           if (!event.latLng) return;
           onSelectPinRef.current?.({
             lat: event.latLng.lat(),
@@ -243,17 +251,30 @@ function GoogleCampusMap({
     return () => {
       cancelled = true;
       unsubscribeAuth();
+      mapClickListenerRef.current?.remove();
+      mapClickListenerRef.current = null;
+      pickupDragListenerRef.current?.remove();
+      pickupDragListenerRef.current = null;
+      dropoffDragListenerRef.current?.remove();
+      dropoffDragListenerRef.current = null;
       pickupMarkerRef.current?.setMap(null);
+      pickupMarkerRef.current = null;
       dropoffMarkerRef.current?.setMap(null);
+      dropoffMarkerRef.current = null;
       courierMarkerRef.current?.setMap(null);
       courierMarkerRef.current = null;
       lastCourierPosRef.current = null;
       didFitCourierRef.current = false;
+      didInitialFitRef.current = false;
+      didReceiveFocusRef.current = false;
       if (zoomCapTimerRef.current !== null) {
         window.clearTimeout(zoomCapTimerRef.current);
         zoomCapTimerRef.current = null;
       }
+      landmarkListenersRef.current.forEach((l) => l.remove());
+      landmarkListenersRef.current = [];
       landmarkMarkersRef.current.forEach((m) => m.setMap(null));
+      landmarkMarkersRef.current = [];
       routeCasingRef.current?.setMap(null);
       routeLineRef.current?.setMap(null);
       infoWindowRef.current?.close();
@@ -272,6 +293,8 @@ function GoogleCampusMap({
     const map = mapRef.current;
     if (!ready || !gmaps || !map) return;
 
+    landmarkListenersRef.current.forEach((l) => l.remove());
+    landmarkListenersRef.current = [];
     landmarkMarkersRef.current.forEach((m) => m.setMap(null));
     landmarkMarkersRef.current = (landmarks ?? []).map((lm) => {
       const marker = new gmaps.Marker({
@@ -288,7 +311,7 @@ function GoogleCampusMap({
         },
         zIndex: 3,
       });
-      marker.addListener('click', () => {
+      const clickHandle = marker.addListener('click', () => {
         const content = document.createElement('div');
         content.style.fontFamily = 'Manrope, sans-serif';
         content.style.fontSize = '12px';
@@ -309,51 +332,87 @@ function GoogleCampusMap({
         infoWindowRef.current?.setContent(content);
         infoWindowRef.current?.open({ map, anchor: marker });
       });
+      landmarkListenersRef.current.push(clickHandle);
       return marker;
     });
   }, [landmarks, ready]);
 
+  // Persistent pickup/dropoff markers + route polyline (never rebuilt on label changes).
   useEffect(() => {
     const gmaps = gmapsRef.current;
     const map = mapRef.current;
     if (!ready || !gmaps || !map) return;
 
-    pickupMarkerRef.current?.setMap(null);
+    const isDraggable = Boolean(onSelectPinRef.current);
+
     if (pickupPin) {
-      pickupMarkerRef.current = new gmaps.Marker({
-        position: { lat: pickupPin.lat, lng: pickupPin.lng },
-        map,
-        title: pickupLabel ? `Pickup: ${pickupLabel}` : 'Pickup (A)',
-        label: { text: 'A', color: '#ffffff', fontWeight: '800', fontSize: '12px' },
-        icon: {
-          path: gmaps.SymbolPath.CIRCLE,
-          scale: 13,
-          fillColor: '#7356ed',
-          fillOpacity: 1,
-          strokeColor: '#4c35c8',
-          strokeWeight: 2.2,
-        },
-        zIndex: 10,
-      });
+      if (!pickupMarkerRef.current) {
+        const marker = new gmaps.Marker({
+          position: { lat: pickupPin.lat, lng: pickupPin.lng },
+          map,
+          draggable: isDraggable,
+          title: pickupLabel ? `Pickup: ${pickupLabel}` : 'Pickup (A)',
+          label: { text: 'A', color: '#ffffff', fontWeight: '800', fontSize: '12px' },
+          icon: {
+            path: gmaps.SymbolPath.CIRCLE,
+            scale: 13,
+            fillColor: '#7356ed',
+            fillOpacity: 1,
+            strokeColor: '#4c35c8',
+            strokeWeight: 2.2,
+          },
+          zIndex: 10,
+        });
+        if (isDraggable) {
+          pickupDragListenerRef.current = marker.addListener('dragend', (event) => {
+            if (!event?.latLng) return;
+            onSelectPinRef.current?.({ lat: event.latLng.lat(), lng: event.latLng.lng() }, 'pickup');
+          });
+        }
+        pickupMarkerRef.current = marker;
+      } else {
+        pickupMarkerRef.current.setPosition({ lat: pickupPin.lat, lng: pickupPin.lng });
+      }
+    } else if (pickupMarkerRef.current) {
+      pickupDragListenerRef.current?.remove();
+      pickupDragListenerRef.current = null;
+      pickupMarkerRef.current.setMap(null);
+      pickupMarkerRef.current = null;
     }
 
-    dropoffMarkerRef.current?.setMap(null);
     if (dropoffPin) {
-      dropoffMarkerRef.current = new gmaps.Marker({
-        position: { lat: dropoffPin.lat, lng: dropoffPin.lng },
-        map,
-        title: dropoffLabel ? `Drop-off: ${dropoffLabel}` : 'Drop-off (B)',
-        label: { text: 'B', color: '#ffffff', fontWeight: '800', fontSize: '12px' },
-        icon: {
-          path: gmaps.SymbolPath.CIRCLE,
-          scale: 13,
-          fillColor: '#2b2046',
-          fillOpacity: 1,
-          strokeColor: '#ffffff',
-          strokeWeight: 2.2,
-        },
-        zIndex: 11,
-      });
+      if (!dropoffMarkerRef.current) {
+        const marker = new gmaps.Marker({
+          position: { lat: dropoffPin.lat, lng: dropoffPin.lng },
+          map,
+          draggable: isDraggable,
+          title: dropoffLabel ? `Drop-off: ${dropoffLabel}` : 'Drop-off (B)',
+          label: { text: 'B', color: '#ffffff', fontWeight: '800', fontSize: '12px' },
+          icon: {
+            path: gmaps.SymbolPath.CIRCLE,
+            scale: 13,
+            fillColor: '#2b2046',
+            fillOpacity: 1,
+            strokeColor: '#ffffff',
+            strokeWeight: 2.2,
+          },
+          zIndex: 11,
+        });
+        if (isDraggable) {
+          dropoffDragListenerRef.current = marker.addListener('dragend', (event) => {
+            if (!event?.latLng) return;
+            onSelectPinRef.current?.({ lat: event.latLng.lat(), lng: event.latLng.lng() }, 'dropoff');
+          });
+        }
+        dropoffMarkerRef.current = marker;
+      } else {
+        dropoffMarkerRef.current.setPosition({ lat: dropoffPin.lat, lng: dropoffPin.lng });
+      }
+    } else if (dropoffMarkerRef.current) {
+      dropoffDragListenerRef.current?.remove();
+      dropoffDragListenerRef.current = null;
+      dropoffMarkerRef.current.setMap(null);
+      dropoffMarkerRef.current = null;
     }
 
     if (!pickupPin || !dropoffPin) {
@@ -369,8 +428,12 @@ function GoogleCampusMap({
     routeCasingRef.current?.setPath(fallbackPath);
     routeLineRef.current?.setPath(fallbackPath);
 
+    const shouldAutoFit =
+      (!onSelectPinRef.current && !courierActiveRef.current) ||
+      (!didInitialFitRef.current && !didReceiveFocusRef.current);
+
     const fitPath = (path: { lat: number; lng: number }[]) => {
-      if (onSelectPinRef.current || path.length < 2 || courierActiveRef.current) return;
+      if (path.length < 2) return;
       const bounds = new gmaps.LatLngBounds();
       for (const pt of path) bounds.extend(pt);
       map.fitBounds(bounds, { top: 72, right: 80, bottom: 60, left: 72 });
@@ -384,7 +447,15 @@ function GoogleCampusMap({
       }, 120);
     };
 
-    fitPath(fallbackPath);
+    if (shouldAutoFit) {
+      didInitialFitRef.current = true;
+      fitPath(fallbackPath);
+    }
+
+    const straightMeters = distanceMeters(pickupPin, dropoffPin);
+    if (straightMeters < 10 || straightMeters > 400_000) {
+      return;
+    }
 
     let cancelled = false;
     const directions = new gmaps.DirectionsService();
@@ -392,7 +463,7 @@ function GoogleCampusMap({
       {
         origin: { lat: pickupPin.lat, lng: pickupPin.lng },
         destination: { lat: dropoffPin.lat, lng: dropoffPin.lng },
-        travelMode: 'WALKING',
+        travelMode: straightMeters > 5_000 ? 'DRIVING' : 'WALKING',
       },
       (result, status) => {
         if (cancelled || status !== 'OK') return;
@@ -401,7 +472,9 @@ function GoogleCampusMap({
         const roadPath = overview.map((pt) => ({ lat: pt.lat(), lng: pt.lng() }));
         routeCasingRef.current?.setPath(roadPath);
         routeLineRef.current?.setPath(roadPath);
-        fitPath(roadPath);
+        if (!onSelectPinRef.current && !courierActiveRef.current) {
+          fitPath(roadPath);
+        }
       },
     );
 
@@ -412,7 +485,14 @@ function GoogleCampusMap({
         zoomCapTimerRef.current = null;
       }
     };
-  }, [pickupPin?.lat, pickupPin?.lng, dropoffPin?.lat, dropoffPin?.lng, pickupLabel, dropoffLabel, ready]);
+  }, [pickupPin?.lat, pickupPin?.lng, dropoffPin?.lat, dropoffPin?.lng, ready]);
+
+  // Update marker titles in place without destroying markers or re-fetching directions.
+  useEffect(() => {
+    if (!ready) return;
+    pickupMarkerRef.current?.setTitle?.(pickupLabel ? `Pickup: ${pickupLabel}` : 'Pickup (A)');
+    dropoffMarkerRef.current?.setTitle?.(dropoffLabel ? `Drop-off: ${dropoffLabel}` : 'Drop-off (B)');
+  }, [pickupLabel, dropoffLabel, ready]);
 
   useEffect(() => {
     const gmaps = gmapsRef.current;
@@ -479,9 +559,28 @@ function GoogleCampusMap({
     if (!ready || !map) return;
     const focus = activeMode === 'pickup' ? pickupPin : dropoffPin;
     if (focus) {
-      map.panTo({ lat: focus.lat, lng: focus.lng });
+      if (prefersReducedMotion()) {
+        map.setCenter({ lat: focus.lat, lng: focus.lng });
+      } else {
+        map.panTo({ lat: focus.lat, lng: focus.lng });
+      }
     }
   }, [activeMode, ready]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !focusRequest) return;
+    didReceiveFocusRef.current = true;
+    if (prefersReducedMotion()) {
+      map.setCenter({ lat: focusRequest.coords.lat, lng: focusRequest.coords.lng });
+    } else {
+      map.panTo({ lat: focusRequest.coords.lat, lng: focusRequest.coords.lng });
+    }
+    const currentZoom = map.getZoom();
+    if (!currentZoom || currentZoom < 14) {
+      map.setZoom(15);
+    }
+  }, [focusRequest?.seq, ready]);
 
   function handleRecenter() {
     const gmaps = gmapsRef.current;
@@ -490,7 +589,11 @@ function GoogleCampusMap({
     const pts = [pickupPin, dropoffPin, courierPin].filter((p): p is Coordinates => Boolean(p));
     if (pts.length === 0) return;
     if (pts.length === 1) {
-      map.panTo(pts[0]);
+      if (prefersReducedMotion()) {
+        map.setCenter(pts[0]);
+      } else {
+        map.panTo(pts[0]);
+      }
       return;
     }
     const bounds = new gmaps.LatLngBounds();
@@ -512,7 +615,7 @@ function GoogleCampusMap({
     >
       <div ref={containerRef} aria-label="Interactive delivery map" className="h-full w-full" />
       <MapLayerToggle mapMode={mapMode} onChange={setMapMode} className={layerToggleClassName} />
-      {!onSelectPin && (pickupPin || dropoffPin || courierPin) && (
+      {(pickupPin || dropoffPin || courierPin) && (
         <MapRecenterButton onClick={handleRecenter} className={recenterClassName} />
       )}
     </div>
@@ -644,19 +747,19 @@ function syncRouteLine(map: maplibregl.Map, coords: [number, number][]) {
   source.setData(buildRouteGeoJson(coords));
 }
 
-async function fetchWalkingRoute(
+async function fetchRouteGeometry(
   pickup: Coordinates,
   dropoff: Coordinates,
   signal: AbortSignal,
 ): Promise<[number, number][] | null> {
-  const latDiff = Math.abs(pickup.lat - dropoff.lat);
-  const lngDiff = Math.abs(pickup.lng - dropoff.lng);
-  if (latDiff <= 0.00005 && lngDiff <= 0.00005) return null;
+  const meters = distanceMeters(pickup, dropoff);
+  if (meters < 10 || meters > 400_000) return null;
 
+  const isLongRoute = meters > 5_000;
   try {
     const url = MAPBOX_TOKEN
-      ? `https://api.mapbox.com/directions/v5/mapbox/walking/${pickup.lng},${pickup.lat};${dropoff.lng},${dropoff.lat}?geometries=geojson&overview=full&access_token=${encodeURIComponent(MAPBOX_TOKEN)}`
-      : `https://router.project-osrm.org/route/v1/foot/${pickup.lng},${pickup.lat};${dropoff.lng},${dropoff.lat}?overview=full&geometries=geojson`;
+      ? `https://api.mapbox.com/directions/v5/mapbox/${isLongRoute ? 'driving' : 'walking'}/${pickup.lng},${pickup.lat};${dropoff.lng},${dropoff.lat}?geometries=geojson&overview=full&access_token=${encodeURIComponent(MAPBOX_TOKEN)}`
+      : `https://router.project-osrm.org/route/v1/${isLongRoute ? 'driving' : 'foot'}/${pickup.lng},${pickup.lat};${dropoff.lng},${dropoff.lat}?overview=full&geometries=geojson`;
 
     const res = await fetch(url, { signal });
     if (!res.ok) return null;
@@ -751,14 +854,33 @@ function fitRouteBounds(map: maplibregl.Map, coords: [number, number][], duratio
   });
 }
 
+interface PinElementParts {
+  root: HTMLDivElement;
+  labelSpan: HTMLSpanElement;
+}
+
+function updatePinLabel(parts: PinElementParts, letter: 'A' | 'B', label?: string) {
+  const roleLabel = letter === 'A' ? 'Pickup pin A' : 'Drop-off pin B';
+  parts.root.setAttribute('aria-label', label ? `${roleLabel}: ${label}` : roleLabel);
+  if (label) {
+    parts.labelSpan.textContent = label;
+    parts.labelSpan.style.display = 'inline-block';
+  } else {
+    parts.labelSpan.textContent = '';
+    parts.labelSpan.style.display = 'none';
+  }
+}
+
 function createPinElement(
   letter: 'A' | 'B',
   bg: string,
   fg: string,
   borderColor: string,
   label?: string,
-): HTMLDivElement {
+  draggable = false,
+): PinElementParts {
   const el = document.createElement('div');
+  el.setAttribute('role', 'img');
   el.style.position = 'relative';
   el.style.width = '28px';
   el.style.height = '28px';
@@ -772,29 +894,43 @@ function createPinElement(
   el.style.justifyContent = 'center';
   el.style.border = `2px solid ${borderColor}`;
   el.style.boxShadow = '0 2px 8px rgba(43, 32, 70, 0.32)';
-  el.textContent = letter;
-
-  if (label) {
-    const labelSpan = document.createElement('span');
-    labelSpan.textContent = label;
-    labelSpan.style.position = 'absolute';
-    labelSpan.style.left = '34px';
-    labelSpan.style.top = '50%';
-    labelSpan.style.transform = 'translateY(-50%)';
-    labelSpan.style.whiteSpace = 'nowrap';
-    labelSpan.style.pointerEvents = 'none';
-    labelSpan.style.backgroundColor = 'rgba(255, 255, 255, 0.96)';
-    labelSpan.style.color = '#0b2230';
-    labelSpan.style.fontSize = '11px';
-    labelSpan.style.fontWeight = '700';
-    labelSpan.style.padding = '3px 9px';
-    labelSpan.style.borderRadius = '8px';
-    labelSpan.style.border = '1px solid rgba(226, 232, 240, 0.95)';
-    labelSpan.style.boxShadow = '0 2px 6px rgba(43, 32, 70, 0.14)';
-    el.appendChild(labelSpan);
+  if (draggable) {
+    el.style.cursor = 'grab';
+    el.title = letter === 'A' ? 'Drag to move pickup pin' : 'Drag to move drop-off pin';
   }
+  el.addEventListener('click', (event) => {
+    event.stopPropagation();
+  });
 
-  return el;
+  const letterSpan = document.createElement('span');
+  letterSpan.setAttribute('aria-hidden', 'true');
+  letterSpan.textContent = letter;
+  el.appendChild(letterSpan);
+
+  const labelSpan = document.createElement('span');
+  labelSpan.setAttribute('aria-hidden', 'true');
+  labelSpan.style.position = 'absolute';
+  labelSpan.style.left = '34px';
+  labelSpan.style.top = '50%';
+  labelSpan.style.transform = 'translateY(-50%)';
+  labelSpan.style.maxWidth = '170px';
+  labelSpan.style.overflow = 'hidden';
+  labelSpan.style.textOverflow = 'ellipsis';
+  labelSpan.style.whiteSpace = 'nowrap';
+  labelSpan.style.pointerEvents = 'none';
+  labelSpan.style.backgroundColor = 'rgba(255, 255, 255, 0.96)';
+  labelSpan.style.color = '#0b2230';
+  labelSpan.style.fontSize = '11px';
+  labelSpan.style.fontWeight = '700';
+  labelSpan.style.padding = '3px 9px';
+  labelSpan.style.borderRadius = '8px';
+  labelSpan.style.border = '1px solid rgba(226, 232, 240, 0.95)';
+  labelSpan.style.boxShadow = '0 2px 6px rgba(43, 32, 70, 0.14)';
+  el.appendChild(labelSpan);
+
+  const parts: PinElementParts = { root: el, labelSpan };
+  updatePinLabel(parts, letter, label);
+  return parts;
 }
 
 interface CourierPinParts {
@@ -900,20 +1036,25 @@ function MapLibreCampusMap({
   dropoffLabel,
   landmarks,
   activeMode = 'dropoff',
+  focusRequest,
   onSelectPin,
   heightClass = 'h-64',
   layerToggleClassName = 'bottom-3 left-3',
-  recenterClassName = 'right-3 bottom-8',
+  recenterClassName = 'right-3 bottom-10',
 }: CampusMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const pickupMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const pickupPinPartsRef = useRef<PinElementParts | null>(null);
   const dropoffMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const dropoffPinPartsRef = useRef<PinElementParts | null>(null);
   const courierMarkerRef = useRef<maplibregl.Marker | null>(null);
   const courierPartsRef = useRef<CourierPinParts | null>(null);
   const lastCourierPosRef = useRef<Coordinates | null>(null);
   const continuousHeadingRef = useRef<number | null>(null);
   const didFitCourierRef = useRef(false);
+  const didReceiveFocusRef = useRef(false);
+  const lastDragEndMsRef = useRef(0);
   const courierActiveRef = useRef(Boolean(courierPin));
   courierActiveRef.current = Boolean(courierPin);
 
@@ -958,7 +1099,9 @@ function MapLibreCampusMap({
       ensureOverlayLayers(map, routeCoordsRef.current, landmarksRef.current);
       if (!didInitialFitRef.current) {
         didInitialFitRef.current = true;
-        fitRouteBounds(map, routeCoordsRef.current, 0);
+        if (!didReceiveFocusRef.current) {
+          fitRouteBounds(map, routeCoordsRef.current, 0);
+        }
       }
       map.resize();
     });
@@ -983,6 +1126,7 @@ function MapLibreCampusMap({
     });
 
     map.on('click', (event) => {
+      if (Date.now() - lastDragEndMsRef.current < 180) return;
       onSelectPinRef.current?.({ lat: event.lngLat.lat, lng: event.lngLat.lng });
     });
 
@@ -996,12 +1140,19 @@ function MapLibreCampusMap({
 
     return () => {
       hoverPopup.remove();
+      pickupMarkerRef.current?.remove();
+      pickupMarkerRef.current = null;
+      pickupPinPartsRef.current = null;
+      dropoffMarkerRef.current?.remove();
+      dropoffMarkerRef.current = null;
+      dropoffPinPartsRef.current = null;
       courierMarkerRef.current?.remove();
       courierMarkerRef.current = null;
       courierPartsRef.current = null;
       lastCourierPosRef.current = null;
       continuousHeadingRef.current = null;
       didFitCourierRef.current = false;
+      didReceiveFocusRef.current = false;
       resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
@@ -1024,26 +1175,65 @@ function MapLibreCampusMap({
     }
   }, [landmarks]);
 
+  // Persistent markers + route fetching keyed strictly on coordinates (never torn down on label updates).
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
-    pickupMarkerRef.current?.remove();
+    const isDraggable = Boolean(onSelectPinRef.current);
+
     if (pickupPin) {
-      pickupMarkerRef.current = new maplibregl.Marker({
-        element: createPinElement('A', '#7356ed', '#ffffff', '#4c35c8', pickupLabel),
-      })
-        .setLngLat([pickupPin.lng, pickupPin.lat])
-        .addTo(map);
+      if (!pickupMarkerRef.current) {
+        const parts = createPinElement('A', '#7356ed', '#ffffff', '#4c35c8', pickupLabel, isDraggable);
+        pickupPinPartsRef.current = parts;
+        const marker = new maplibregl.Marker({
+          element: parts.root,
+          draggable: isDraggable,
+        })
+          .setLngLat([pickupPin.lng, pickupPin.lat])
+          .addTo(map);
+        if (isDraggable) {
+          marker.on('dragend', () => {
+            lastDragEndMsRef.current = Date.now();
+            const pos = marker.getLngLat();
+            onSelectPinRef.current?.({ lat: pos.lat, lng: pos.lng }, 'pickup');
+          });
+        }
+        pickupMarkerRef.current = marker;
+      } else {
+        pickupMarkerRef.current.setLngLat([pickupPin.lng, pickupPin.lat]);
+      }
+    } else if (pickupMarkerRef.current) {
+      pickupMarkerRef.current.remove();
+      pickupMarkerRef.current = null;
+      pickupPinPartsRef.current = null;
     }
 
-    dropoffMarkerRef.current?.remove();
     if (dropoffPin) {
-      dropoffMarkerRef.current = new maplibregl.Marker({
-        element: createPinElement('B', '#2b2046', '#ffffff', '#7356ed', dropoffLabel),
-      })
-        .setLngLat([dropoffPin.lng, dropoffPin.lat])
-        .addTo(map);
+      if (!dropoffMarkerRef.current) {
+        const parts = createPinElement('B', '#2b2046', '#ffffff', '#7356ed', dropoffLabel, isDraggable);
+        dropoffPinPartsRef.current = parts;
+        const marker = new maplibregl.Marker({
+          element: parts.root,
+          draggable: isDraggable,
+        })
+          .setLngLat([dropoffPin.lng, dropoffPin.lat])
+          .addTo(map);
+        if (isDraggable) {
+          marker.on('dragend', () => {
+            lastDragEndMsRef.current = Date.now();
+            const pos = marker.getLngLat();
+            onSelectPinRef.current?.({ lat: pos.lat, lng: pos.lng }, 'dropoff');
+          });
+        }
+        dropoffMarkerRef.current = marker;
+      } else {
+        dropoffMarkerRef.current.setLngLat([dropoffPin.lng, dropoffPin.lat]);
+      }
+    } else if (dropoffMarkerRef.current) {
+      dropoffMarkerRef.current.remove();
+      dropoffMarkerRef.current = null;
+      dropoffPinPartsRef.current = null;
     }
 
     const straight = buildStraightCoords(pickupPin, dropoffPin);
@@ -1057,7 +1247,7 @@ function MapLibreCampusMap({
     if (!pickupPin || !dropoffPin) return;
 
     const controller = new AbortController();
-    void fetchWalkingRoute(pickupPin, dropoffPin, controller.signal).then((roadCoords) => {
+    void fetchRouteGeometry(pickupPin, dropoffPin, controller.signal).then((roadCoords) => {
       if (controller.signal.aborted || !roadCoords) return;
       routeCoordsRef.current = roadCoords;
       syncRouteLine(map, roadCoords);
@@ -1069,7 +1259,17 @@ function MapLibreCampusMap({
     return () => {
       controller.abort();
     };
-  }, [pickupPin?.lat, pickupPin?.lng, dropoffPin?.lat, dropoffPin?.lng, pickupLabel, dropoffLabel]);
+  }, [pickupPin?.lat, pickupPin?.lng, dropoffPin?.lat, dropoffPin?.lng]);
+
+  // Update pin labels in place without recreating markers or re-fetching route geometry.
+  useEffect(() => {
+    if (pickupPinPartsRef.current) {
+      updatePinLabel(pickupPinPartsRef.current, 'A', pickupLabel);
+    }
+    if (dropoffPinPartsRef.current) {
+      updatePinLabel(dropoffPinPartsRef.current, 'B', dropoffLabel);
+    }
+  }, [pickupLabel, dropoffLabel]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1155,6 +1355,17 @@ function MapLibreCampusMap({
     }
   }, [activeMode]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusRequest) return;
+    didReceiveFocusRef.current = true;
+    map.easeTo({
+      center: [focusRequest.coords.lng, focusRequest.coords.lat],
+      zoom: Math.max(map.getZoom(), 15),
+      duration: prefersReducedMotion() ? 0 : 450,
+    });
+  }, [focusRequest?.seq]);
+
   function handleRecenter() {
     const map = mapRef.current;
     if (!map) return;
@@ -1175,7 +1386,7 @@ function MapLibreCampusMap({
     >
       <div ref={containerRef} aria-label="Interactive delivery map" className="h-full w-full" />
       <MapLayerToggle mapMode={mapMode} onChange={setMapMode} className={layerToggleClassName} />
-      {!onSelectPin && (pickupPin || dropoffPin || courierPin) && (
+      {(pickupPin || dropoffPin || courierPin) && (
         <MapRecenterButton onClick={handleRecenter} className={recenterClassName} />
       )}
     </div>
