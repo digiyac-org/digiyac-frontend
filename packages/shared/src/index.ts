@@ -96,6 +96,40 @@ export const CAMPUS_LANDMARKS: CampusLandmarkPreset[] = [
   { id: 'ttu-clinic', name: 'TTU Clinic', zone: 'Campus', coords: { lat: 4.9075364, lng: -1.7554686 } },
 ];
 
+export const GHANA_POPULAR_PLACES: CampusLandmarkPreset[] = [
+  { id: 'accra-osu', name: 'Osu Oxford Street', zone: 'Accra', coords: { lat: 5.556, lng: -0.1819 } },
+  { id: 'accra-east-legon', name: 'East Legon', zone: 'Accra', coords: { lat: 5.6358, lng: -0.1552 } },
+  { id: 'accra-mall', name: 'Accra Mall', zone: 'Accra', coords: { lat: 5.6221, lng: -0.1731 } },
+  { id: 'accra-airport-city', name: 'Airport City', zone: 'Accra', coords: { lat: 5.6052, lng: -0.1732 } },
+  { id: 'takoradi-market-circle', name: 'Market Circle', zone: 'Takoradi', coords: { lat: 4.8974, lng: -1.7586 } },
+  { id: 'ttu-main', name: 'TTU Main Campus', zone: 'Takoradi', coords: { lat: 4.9091, lng: -1.7564 } },
+  { id: 'kumasi-knust', name: 'KNUST Campus', zone: 'Kumasi', coords: { lat: 6.6745, lng: -1.5716 } },
+  { id: 'cape-coast-ucc', name: 'University of Cape Coast', zone: 'Cape Coast', coords: { lat: 5.1036, lng: -1.2825 } },
+  { id: 'tema-community-1', name: 'Tema Community 1', zone: 'Tema', coords: { lat: 5.6698, lng: -0.0166 } },
+  { id: 'tamale-central', name: 'Tamale Central', zone: 'Tamale', coords: { lat: 9.4075, lng: -0.8533 } },
+];
+
+export interface PlaceSuggestion {
+  id: string;
+  name: string;
+  subtitle: string;
+  lat: number;
+  lng: number;
+  city: string | null;
+  region: string | null;
+  provider: string;
+}
+
+export interface ReverseGeocodeResult {
+  name: string;
+  subtitle: string;
+  lat: number;
+  lng: number;
+  city: string | null;
+  region: string | null;
+  provider: string;
+}
+
 export interface ApiResponse<T> {
   success: boolean;
   message: string;
@@ -756,6 +790,7 @@ const NON_REFRESHABLE_AUTH_PATHS = [
   '/api/v1/auth/logout-all',
   '/api/v1/auth/password-reset/',
   '/api/v1/auth/otp/',
+  '/api/v1/geo/places/',
 ];
 
 function isNonRefreshableAuthPath(path: string): boolean {
@@ -1111,6 +1146,37 @@ export const api = {
         skipSessionClearOn401: true,
         skipAutoRefresh: true,
       }),
+  },
+  geo: {
+    searchPlaces: (
+      query: string,
+      options?: { bias?: Coordinates; limit?: number; signal?: AbortSignal },
+    ) => {
+      const params = new URLSearchParams({ q: query });
+      if (options?.bias) {
+        params.set('lat', String(options.bias.lat));
+        params.set('lng', String(options.bias.lng));
+      }
+      if (options?.limit) {
+        params.set('limit', String(options.limit));
+      }
+      return fetchApi<PlaceSuggestion[]>(`/api/v1/geo/places/search?${params.toString()}`, {
+        signal: options?.signal,
+        skipSessionClearOn401: true,
+        skipAutoRefresh: true,
+      });
+    },
+    reverseGeocode: (coords: Coordinates, signal?: AbortSignal) => {
+      const params = new URLSearchParams({
+        lat: String(coords.lat),
+        lng: String(coords.lng),
+      });
+      return fetchApi<ReverseGeocodeResult>(`/api/v1/geo/places/reverse?${params.toString()}`, {
+        signal,
+        skipSessionClearOn401: true,
+        skipAutoRefresh: true,
+      });
+    },
   },
   runners: {
     submitKyc: (body: SubmitRunnerKycRequest) =>
