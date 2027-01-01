@@ -112,6 +112,40 @@ export interface UserSummary {
   role: UserRole;
   accountTier: AccountTier;
   suspended: boolean;
+  phoneVerified?: boolean;
+  emailVerified?: boolean;
+}
+
+export type OtpChannel = 'SMS' | 'WHATSAPP' | 'EMAIL';
+
+export type OtpPurpose = 'SIGNUP';
+
+export interface OtpRequestDto {
+  channel: OtpChannel;
+  purpose: OtpPurpose;
+  destination: string;
+}
+
+export interface OtpChallengeResponse {
+  challengeId: string;
+  channel: OtpChannel;
+  purpose: OtpPurpose;
+  maskedDestination: string;
+  expiresAt: string;
+  resendAvailableAt: string;
+}
+
+export interface OtpVerifyRequest {
+  challengeId: string;
+  code: string;
+}
+
+export interface OtpVerifyResponse {
+  verified: boolean;
+  channel: OtpChannel;
+  maskedDestination: string;
+  verificationToken: string;
+  verificationExpiresAt: string;
 }
 
 export interface AuthTokenResponse {
@@ -145,6 +179,7 @@ export interface RegisterUserRequest {
   email: string;
   password: string;
   universityId: string;
+  otpVerificationToken?: string;
 }
 
 export interface LoginRequest {
@@ -720,6 +755,7 @@ const NON_REFRESHABLE_AUTH_PATHS = [
   '/api/v1/auth/logout',
   '/api/v1/auth/logout-all',
   '/api/v1/auth/password-reset/',
+  '/api/v1/auth/otp/',
 ];
 
 function isNonRefreshableAuthPath(path: string): boolean {
@@ -1056,6 +1092,20 @@ export const api = {
       }),
     confirmPasswordReset: (body: PasswordResetConfirmRequest) =>
       fetchApi<void>('/api/v1/auth/password-reset/confirm', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        skipSessionClearOn401: true,
+        skipAutoRefresh: true,
+      }),
+    requestOtp: (body: OtpRequestDto) =>
+      fetchApi<OtpChallengeResponse>('/api/v1/auth/otp/request', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        skipSessionClearOn401: true,
+        skipAutoRefresh: true,
+      }),
+    verifyOtp: (body: OtpVerifyRequest) =>
+      fetchApi<OtpVerifyResponse>('/api/v1/auth/otp/verify', {
         method: 'POST',
         body: JSON.stringify(body),
         skipSessionClearOn401: true,
