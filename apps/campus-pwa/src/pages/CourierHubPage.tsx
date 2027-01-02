@@ -268,6 +268,8 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
   const [photoNameByOrder, setPhotoNameByOrder] = useState<Record<string, string>>({});
   const [otpByOrder, setOtpByOrder] = useState<Record<string, string>>({});
   const [busyAction, setBusyAction] = useState(false);
+  const [releasingTrip, setReleasingTrip] = useState(false);
+  const [confirmReleaseOrderId, setConfirmReleaseOrderId] = useState<string | null>(null);
   const [offerAction, setOfferAction] = useState<'accept' | 'decline' | null>(null);
 
   // Live dispatch presence, real GPS vs standby radar zone & offers state
@@ -533,6 +535,8 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
     setPhotoNameByOrder({});
     setOtpByOrder({});
     setBusyAction(false);
+    setReleasingTrip(false);
+    setConfirmReleaseOrderId(null);
     setOfferAction(null);
     setPresence(null);
     setOffers([]);
@@ -1200,6 +1204,10 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
     if (activeOrders.length === 0) return null;
     return activeOrders.find((o) => o.id === selectedOrderId) ?? activeOrders[0];
   }, [activeOrders, selectedOrderId]);
+
+  useEffect(() => {
+    setConfirmReleaseOrderId(null);
+  }, [selectedOrder?.id, selectedOrder?.status]);
 
   async function handleOfferAction(kind: 'accept' | 'decline', offer: DispatchOfferResponse) {
     if (offerBusyRef.current || actionBusyRef.current) return;
@@ -2253,20 +2261,87 @@ export function CourierHubPage({ onRequireAuth }: CourierHubPageProps) {
 
                   {/* Step Action Controls */}
                   {selectedOrder.status === 'ASSIGNED' && (
-                    <button
-                      type="button"
-                      disabled={busyAction}
-                      onClick={() =>
-                        void runTripAction(async () => {
-                          const coords = await requireRealGpsForDeliveryAction('pickup arrival');
-                          if (!coords) return;
-                          await api.deliveries.arrivePickup(selectedOrder.id, coords);
-                        })
-                      }
-                      className="pressable min-h-11 w-full rounded-full bg-[#7356ed] px-4 text-sm font-bold text-white hover:bg-[#5d43df] disabled:opacity-50"
-                    >
-                      {busyAction ? 'Updating...' : 'Confirm arrival at pickup'}
-                    </button>
+                    <div className="space-y-2.5">
+                      <button
+                        type="button"
+                        disabled={busyAction}
+                        onClick={() => {
+                          setConfirmReleaseOrderId(null);
+                          void runTripAction(async () => {
+                            const coords = await requireRealGpsForDeliveryAction('pickup arrival');
+                            if (!coords) return;
+                            await api.deliveries.arrivePickup(selectedOrder.id, coords);
+                          });
+                        }}
+                        className="pressable min-h-11 w-full rounded-full bg-[#7356ed] px-4 text-sm font-bold text-white hover:bg-[#5d43df] disabled:opacity-50"
+                      >
+                        {busyAction ? 'Updating...' : 'Confirm arrival at pickup'}
+                      </button>
+
+                      {confirmReleaseOrderId === selectedOrder.id ? (
+                        <div
+                          role="region"
+                          aria-label="Confirm release trip"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape' && !busyAction) {
+                              e.preventDefault();
+                              setConfirmReleaseOrderId(null);
+                            }
+                          }}
+                          className="space-y-2.5 rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-tint)] p-3"
+                        >
+                          <div className="text-xs leading-relaxed text-[var(--ink)]">
+                            <span className="font-bold text-[var(--danger)]">
+                              Release this trip to another courier?
+                            </span>{' '}
+                            The order returns to nearby dispatch immediately.
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => setConfirmReleaseOrderId(null)}
+                              className="pressable min-h-10 rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface)] disabled:opacity-50"
+                            >
+                              Keep trip
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => {
+                                const targetOrderId = selectedOrder.id;
+                                const capturedUserId = sessionUserId;
+                                void runTripAction(async () => {
+                                  setReleasingTrip(true);
+                                  try {
+                                    await api.deliveries.release(targetOrderId);
+                                    if (mountedRef.current && activeUserIdRef.current === capturedUserId) {
+                                      setConfirmReleaseOrderId(null);
+                                    }
+                                  } finally {
+                                    if (mountedRef.current && activeUserIdRef.current === capturedUserId) {
+                                      setReleasingTrip(false);
+                                    }
+                                  }
+                                });
+                              }}
+                              className="pressable min-h-10 rounded-full bg-[#c81e1e] px-3 text-xs font-bold text-white hover:bg-[#9b1c1c] disabled:opacity-50"
+                            >
+                              {releasingTrip ? 'Releasing...' : 'Confirm release'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() => setConfirmReleaseOrderId(selectedOrder.id)}
+                          className="pressable min-h-10 w-full rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 text-xs font-semibold text-[var(--ink-muted)] transition-colors hover:border-[var(--danger)]/40 hover:bg-[var(--danger-tint)] hover:text-[var(--danger)] disabled:opacity-50"
+                        >
+                          Release trip
+                        </button>
+                      )}
+                    </div>
                   )}
 
                   {selectedOrder.status === 'ARRIVED_PICKUP' && (
