@@ -383,6 +383,31 @@ export interface DisputeOrderRequest {
   reason: string;
 }
 
+export type ChatParticipantRole = 'REQUESTER' | 'COURIER' | 'ADMIN';
+
+export interface OrderChatMessageResponse {
+  id: string;
+  orderId: string;
+  trackingCode: string;
+  senderId: string;
+  senderName: string;
+  senderRole: ChatParticipantRole;
+  body: string;
+  createdAt: string;
+}
+
+export interface OrderChatThreadResponse {
+  orderId: string;
+  trackingCode: string;
+  orderStatus: OrderStatus;
+  canSend: boolean;
+  messages: OrderChatMessageResponse[];
+}
+
+export interface SendOrderChatMessageRequest {
+  body: string;
+}
+
 export interface WalletSummaryResponse {
   userId: string;
   currency: string;
@@ -1249,6 +1274,24 @@ export const api = {
     cancel: (orderId: string) =>
       fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${encodeUuidParam(orderId)}/cancel`, {
         method: 'POST',
+      }),
+  },
+  orderChat: {
+    getThread: async (orderId: string) =>
+      fetchApi<OrderChatThreadResponse>(`/api/v1/orders/${encodeUuidParam(orderId)}/chat`),
+    getThreadByTrackingCode: async (trackingCode: string) => {
+      const trimmed = typeof trackingCode === 'string' ? trackingCode.trim() : '';
+      if (!trimmed) {
+        throw new Error('Tracking code is required');
+      }
+      return fetchApi<OrderChatThreadResponse>(
+        `/api/v1/orders/by-tracking/${encodeURIComponent(trimmed)}/chat`,
+      );
+    },
+    sendMessage: async (orderId: string, body: string) =>
+      fetchApi<OrderChatMessageResponse>(`/api/v1/orders/${encodeUuidParam(orderId)}/chat`, {
+        method: 'POST',
+        body: JSON.stringify({ body } satisfies SendOrderChatMessageRequest),
       }),
   },
   wallets: {
