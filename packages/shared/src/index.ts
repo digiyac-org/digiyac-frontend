@@ -1221,6 +1221,10 @@ export const api = {
       fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${encodeUuidParam(orderId)}/accept`, {
         method: 'POST',
       }),
+    release: (orderId: string) =>
+      fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${encodeUuidParam(orderId)}/release`, {
+        method: 'POST',
+      }),
     arrivePickup: (orderId: string, body: GeoLocationRequest) =>
       fetchApi<DeliveryOrderResponse>(`/api/v1/deliveries/${encodeUuidParam(orderId)}/arrive-pickup`, {
         method: 'POST',
